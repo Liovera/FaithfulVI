@@ -1,0 +1,2 @@
+// The VI logo for the game window; build.ps1 points rc at the game folder for VI_logo.ico
+1 ICON "VI_logo.ico"

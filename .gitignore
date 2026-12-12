@@ -1,0 +1,8 @@
+# Build output (setups are published as release assets, not committed)
+/target/
+/dist/
+# Local only: never commit game files
+/backup/
+*.bak
+*.exe
+*.dll

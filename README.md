@@ -1,0 +1,73 @@
+# FaithfulVI
+
+**A tidy PC launcher companion for Grand Theft Auto VI running through [VODKA](https://github.com/skuza-oss/vodka).**
+
+FaithfulVI makes the game feel like a proper PC game: it opens VODKA for you, gives the game window its real name and logo, shows *Grand Theft Auto VI* as your Discord activity, and keeps VODKA out of the way in the system tray while you play.
+
+> [!IMPORTANT]
+> **This repository contains no game files.** No executables, assets or data from Grand Theft Auto VI are included, distributed or downloaded by FaithfulVI.
+>
+> **FaithfulVI is not a compatibility project.** It does not run, emulate, translate or patch the game, and it doesn't change the game's executable. Running the game on PC is entirely VODKA's job; FaithfulVI only adds a launcher shortcut, the window title and logo, Discord presence and a tray icon around it.
+
+> [!WARNING]
+> **FaithfulVI currently supports VODKA only.** It needs the VODKA launcher (0.7.0 or newer recommended) and does nothing on its own. Other runners aren't supported at the moment.
+
+> [!NOTE]
+> FaithfulVI is a fan-made tool. It is not affiliated with or endorsed by Rockstar Games, Take-Two Interactive, Microsoft or the VODKA project. You need your own copy of the game, already set up in VODKA.
+
+## Features
+
+- **One shortcut to play.** A *Grand Theft Auto VI* shortcut on the desktop and in the Start menu opens VODKA. If the game is already running, it tells you instead of opening a second copy.
+- **Real window title and logo.** A small VODKA mod keeps the game window titled *Grand Theft Auto VI* with the VI logo, instead of VODKA's frame-rate text, without flicker. It's loaded through VODKA's own `mods` folder, so it doesn't touch VODKA's code or the game executable.
+- **Discord Rich Presence.** Shows *Grand Theft Auto VI* with the VI artwork and play time while the game runs. You can switch it off at any time.
+- **System tray.** While you play, VODKA hides in the tray behind a *Grand Theft Auto VI* icon:
+  - **Left click:** settings flyout, at the bottom right like Windows' own flyouts.
+  - **Right click:** show or hide VODKA, stop the game, exit the game and VODKA, settings.
+- **Settings flyout.** Discord activity on or off, and hide VODKA while playing. Changes apply instantly.
+- **Updates.** When you start the game, FaithfulVI checks this repository for a newer release and offers to install it. Choosing No skips that version.
+- **English and Turkish**, following your Windows display language.
+- **Clean install and uninstall.** It installs per user with no admin rights, and removes itself completely from *Apps & features* (listed as *Grand Theft Auto VI*).
+
+## Install
+
+1. Set up the game in VODKA first, and make sure it starts from VODKA.
+2. Download **FaithfulVI Setup** from [Releases](../../releases/latest).
+3. Run it. It finds your game folder and VODKA launcher from VODKA's settings, or you can browse for them.
+4. Play from the **Grand Theft Auto VI** shortcut.
+
+**Requirements:** Windows 10 1803 or newer (Windows 11 for the Mica effect), and VODKA.
+
+## Uninstall
+
+In *Settings → Apps → Installed apps*, select **Grand Theft Auto VI** and choose **Uninstall**. This removes FaithfulVI's files, shortcuts, settings and the title mod. VODKA and the game stay as they are.
+
+## How it works
+
+| Part | What it does |
+|---|---|
+| `PlayGTAVI.exe` | Starts VODKA, watches for the game, and runs the tray icon, the settings flyout, Discord presence and the update check. |
+| `faithfulvi_title.dll` | A VODKA mod. It subclasses the game window inside VODKA so title changes become *Grand Theft Auto VI*, and sets the logo. VODKA 0.7.0+ loads mods only from the `mods` folder beside `vodka.exe`, so PlayGTAVI keeps a copy there. If you disable it on VODKA's *Mods* page, it stays disabled. |
+| `FaithfulVI Setup.exe` | Installs the above into the game folder, creates the shortcuts and registers the uninstaller. |
+
+Discord presence talks to Discord's local IPC pipe directly, so no SDK is needed. Settings live in `%APPDATA%\FaithfulVI\settings.json`.
+
+## Building
+
+You need:
+- [Rust](https://rustup.rs) with the MSVC toolchain. `rust-toolchain.toml` selects it.
+- Visual Studio Build Tools with the C++ workload, for the linker and `rc.exe`.
+
+```powershell
+.\build.ps1
+```
+
+The setup is written to `dist\FaithfulVI Setup <version>.exe`, with PlayGTAVI and the mod built into it. The UI is [Slint](https://slint.dev).
+
+| Folder | Contents |
+|---|---|
+| `play` | PlayGTAVI.exe: launcher, tray, flyout, Discord, updates |
+| `title_mod` | the VODKA title and logo mod |
+| `installer` | setup and uninstaller |
+| `common` | shared settings, VODKA config reading and window backdrops |
+| `assets` | icons |
+| `legacy-1.0.2` | the original C#, C and PowerShell version, for reference |

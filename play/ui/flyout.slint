@@ -1,0 +1,73 @@
+// Settings flyout above the tray (like Mullvad's), Fluent style. Toggles apply at once.
+import { Switch, Palette } from "std-widgets.slint";
+
+component Card inherits Rectangle {
+    in property <bool> dark;
+    background: dark ? #ffffff0d : #ffffffb3;
+    border-color: dark ? #ffffff18 : #00000014;
+    border-width: 1px;
+    border-radius: 6px;
+}
+
+component Toggle inherits Card {
+    in property <string> label;
+    in property <string> caption;
+    in-out property <bool> checked;
+    callback toggled();
+    HorizontalLayout {
+        padding-left: 14px; padding-right: 14px; padding-top: 12px; padding-bottom: 12px; spacing: 16px;
+        VerticalLayout {
+            alignment: center;
+            Text { text: label; font-size: 14px; color: Palette.foreground; wrap: word-wrap; }
+            Text { text: caption; font-size: 12px; color: Palette.foreground.with-alpha(0.72); wrap: word-wrap; }
+        }
+        Switch { checked <=> root.checked; toggled => { root.toggled(); } }
+    }
+}
+
+export component Flyout inherits Window {
+    in property <bool> backdrop;      // Mica behind us: draw no background
+    in property <bool> dark;
+    in property <bool> running;
+    in property <string> status;
+    in property <string> t-discord;
+    in property <string> t-discord2;
+    in property <string> t-tray;
+    in property <string> t-tray2;
+    in property <string> version;
+    in-out property <bool> discord;
+    in-out property <bool> tray;
+    callback changed();
+    callback dismiss();
+
+    title: "Grand Theft Auto VI";
+    icon: @image-url("../../assets/vi_logo_128.png");
+    no-frame: true;
+    always-on-top: true;
+    width: 360px;
+    background: backdrop ? transparent : (dark ? #202020 : #f3f3f3);  // same as the setup
+    default-font-family: "Segoe UI Variable Text";
+
+    FocusScope {
+        key-pressed(e) => { if (e.text == Key.Escape) { root.dismiss(); return accept; } reject }
+        VerticalLayout {
+            padding: 16px; spacing: 4px;
+            HorizontalLayout {
+                spacing: 12px; padding-bottom: 12px;
+                Image { source: @image-url("../../assets/vi_logo_128.png"); width: 40px; height: 40px; }
+                VerticalLayout {
+                    alignment: center;
+                    Text { text: "Grand Theft Auto VI"; font-family: "Segoe UI Variable Display"; font-size: 18px; font-weight: 600; color: Palette.foreground; }
+                    HorizontalLayout {
+                        spacing: 6px; alignment: start;
+                        Rectangle { y: 5px; width: 8px; height: 8px; border-radius: 4px; background: running ? #6ccb5f : #8a8a8a; }
+                        Text { text: status; font-size: 12px; color: Palette.foreground.with-alpha(0.72); }
+                    }
+                }
+            }
+            Toggle { dark: dark; label: t-discord; caption: t-discord2; checked <=> discord; toggled => { root.changed(); } }
+            Toggle { dark: dark; label: t-tray; caption: t-tray2; checked <=> tray; toggled => { root.changed(); } }
+            Text { text: "FaithfulVI " + version; font-size: 12px; color: Palette.foreground.with-alpha(0.72); }
+        }
+    }
+}

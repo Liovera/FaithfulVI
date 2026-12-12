@@ -1,0 +1,18 @@
+# FaithfulVI. Build with build.ps1.
+#   title_mod : faithfulvi_title.dll, a VODKA mod that keeps the game window's title and logo
+#   play      : PlayGTAVI.exe, opens VODKA; tray, Discord activity and the settings flyout while playing
+#   installer : "FaithfulVI Setup <version>.exe", Fluent setup and uninstaller (embeds the other two)
+[workspace]
+members = ["common", "title_mod", "play", "installer"]
+resolver = "2"
+
+[workspace.package]
+version = "2.0.1"
+edition = "2021"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
