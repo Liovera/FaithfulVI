@@ -1,4 +1,18 @@
-# FaithfulVI
+<p align="center">
+  <img src="docs/banner.png" alt="FaithfulVI" width="100%">
+</p>
+
+<p align="center">
+  <a href="https://github.com/Liovera/FaithfulVI/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Liovera/FaithfulVI?style=for-the-badge&color=e14d9b&label=release"></a>
+  <a href="https://github.com/Liovera/FaithfulVI/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/Liovera/FaithfulVI/total?style=for-the-badge&color=7b3dff"></a>
+  <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=for-the-badge&logo=windows11&logoColor=white">
+  <img alt="Requires VODKA" src="https://img.shields.io/badge/requires-VODKA-ff8a3d?style=for-the-badge">
+  <img alt="Built with Rust" src="https://img.shields.io/badge/built%20with-Rust-000000?style=for-the-badge&logo=rust&logoColor=white">
+</p>
+
+<p align="center">
+  <a href="#features">Features</a> &nbsp;·&nbsp; <a href="#install">Install</a> &nbsp;·&nbsp; <a href="#uninstall">Uninstall</a> &nbsp;·&nbsp; <a href="#how-it-works">How it works</a> &nbsp;·&nbsp; <a href="#building">Building</a>
+</p>
 
 **A tidy PC launcher companion for Grand Theft Auto VI running through [VODKA](https://github.com/skuza-oss/vodka).**
 
@@ -14,6 +28,10 @@ FaithfulVI makes the game feel like a proper PC game: it opens VODKA for you, gi
 
 > [!NOTE]
 > FaithfulVI is a fan-made tool. It is not affiliated with or endorsed by Rockstar Games, Take-Two Interactive, Microsoft or the VODKA project. You need your own copy of the game, already set up in VODKA.
+
+<p align="center">
+  <img src="docs/showcase.png" alt="FaithfulVI setup and tray settings flyout" width="100%">
+</p>
 
 ## Features
 
@@ -71,3 +89,7 @@ The setup is written to `dist\FaithfulVI Setup <version>.exe`, with PlayGTAVI an
 | `common` | shared settings, VODKA config reading and window backdrops |
 | `assets` | icons |
 | `legacy-1.0.2` | the original C#, C and PowerShell version, for reference |
+
+---
+
+<p align="center"><sub>FaithfulVI is a fan-made tool by Liovera. Not affiliated with Rockstar Games, Take-Two Interactive or the VODKA project. No game files included.</sub></p>
