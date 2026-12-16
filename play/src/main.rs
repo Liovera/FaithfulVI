@@ -54,7 +54,7 @@ fn main() {
     }
     // VODKA runs the game inside vodka.exe, so any vodka.exe means the game is up
     if !procs::find("vodka.exe").is_empty() {
-        common::message(t("Grand Theft Auto VI is already running.", "Grand Theft Auto VI zaten çalışıyor."), 0x40);
+        common::message(t("play.already_running"), 0x40);
         return;
     }
     // A newer release? Its setup replaces this exe, so quit for it
@@ -65,7 +65,7 @@ fn main() {
     let launcher = match std::process::Command::new(&vodka).current_dir(vodka.parent().unwrap_or(Path::new("."))).spawn() {
         Ok(c) => c,
         Err(e) => {
-            common::message(&format!("{}\n{}\n\n{e}", t("Could not open the VODKA launcher:", "VODKA başlatıcısı açılamadı:"), vodka.display()), 0x10);
+            common::message(&format!("{}\n{}\n\n{e}", t("play.vodka_open_failed"), vodka.display()), 0x10);
             return;
         }
     };
@@ -128,17 +128,15 @@ fn main() {
                 Some(0) => {
                     pl.launcher_shown = !pl.launcher_shown;
                     if pl.launcher_shown { show_launcher(pl); } else if !pl.launcher_hwnd.is_null() { unsafe { ShowWindow(pl.launcher_hwnd, SW_HIDE); } }
-                    pl.show_item.set_text(if pl.launcher_shown { t("Hide VODKA launcher", "VODKA başlatıcısını gizle") } else { t("Show VODKA launcher", "VODKA başlatıcısını göster") });
+                    pl.show_item.set_text(if pl.launcher_shown { t("tray.hide_launcher") } else { t("tray.show_launcher") });
                 }
                 Some(1) => {
-                    if common::message(t("Stop Grand Theft Auto VI?\nUnsaved progress will be lost.",
-                                         "Grand Theft Auto VI durdurulsun mu?\nKaydedilmemiş ilerleme kaybolur."), 0x134) == IDYES {
+                    if common::message(t("confirm.stop_game"), 0x134) == IDYES {
                         procs::stop_gracefully(vec![(pl.game.pid, procs::find_window(pl.game.pid, "sgaWindowClass"))]);
                     }
                 }
                 Some(2) => {
-                    if common::message(t("Close Grand Theft Auto VI and the VODKA launcher?\nUnsaved progress will be lost.",
-                                         "Grand Theft Auto VI ve VODKA başlatıcısı kapatılsın mı?\nKaydedilmemiş ilerleme kaybolur."), 0x134) == IDYES {
+                    if common::message(t("confirm.exit_all"), 0x134) == IDYES {
                         let mut targets = vec![(pl.game.pid, procs::find_window(pl.game.pid, "sgaWindowClass"))];
                         targets.extend(procs::find("vodka-launcher.exe").into_iter().map(|pid| (pid, pl.launcher_hwnd)));
                         procs::stop_gracefully(targets);
@@ -157,10 +155,10 @@ fn start_playing(game: procs::Proc) -> Playing {
     // The launcher's MainWindowHandle is a Tao helper window, so find the real Tauri one
     let launcher_hwnd = unsafe { FindWindowW(wide("Tauri Window").as_ptr(), wide("VODKA").as_ptr()) };
     let items = [
-        MenuItem::new(t("Show VODKA launcher", "VODKA başlatıcısını göster"), true, None),
-        MenuItem::new(t("Stop game", "Oyunu durdur"), true, None),
-        MenuItem::new(t("Exit game and launcher", "Oyundan ve başlatıcıdan çık"), true, None),
-        MenuItem::new(t("FaithfulVI settings…", "FaithfulVI ayarları…"), true, None),
+        MenuItem::new(t("tray.show_launcher"), true, None),
+        MenuItem::new(t("tray.stop_game"), true, None),
+        MenuItem::new(t("tray.exit_all"), true, None),
+        MenuItem::new(t("tray.settings"), true, None),
     ];
     let menu = Menu::new();
     let _ = menu.append_items(&[&items[0], &items[1], &items[2], &PredefinedMenuItem::separator(), &items[3]]);
@@ -185,10 +183,10 @@ fn show_launcher(pl: &Playing) {
 
 fn setup_flyout(f: &Flyout, settings: &Rc<RefCell<Settings>>, shared: &Arc<Mutex<Shared>>, playing: &Rc<RefCell<Option<Playing>>>) {
     f.set_dark(common::dark_mode());
-    f.set_t_discord(t("Discord activity", "Discord etkinliği").into());
-    f.set_t_discord2(t("Show Grand Theft Auto VI on your Discord profile", "Discord profilinde Grand Theft Auto VI'yı göster").into());
-    f.set_t_tray(t("Hide VODKA while playing", "Oynarken VODKA'yı gizle").into());
-    f.set_t_tray2(t("Keep the VODKA launcher in the tray until the game closes", "Oyun kapanana kadar VODKA başlatıcısını tepside tut").into());
+    f.set_t_discord(t("flyout.discord").into());
+    f.set_t_discord2(t("flyout.discord_caption").into());
+    f.set_t_tray(t("flyout.tray").into());
+    f.set_t_tray2(t("flyout.tray_caption").into());
     f.set_version(common::VERSION.into());
     let s = settings.borrow();
     f.set_discord(s.discord);
@@ -226,7 +224,7 @@ fn setup_flyout(f: &Flyout, settings: &Rc<RefCell<Settings>>, shared: &Arc<Mutex
 
 fn show_flyout(f: &Flyout, running: bool) {
     f.set_running(running);
-    f.set_status(if running { t("Running", "Çalışıyor") } else { t("Not running", "Çalışmıyor") }.into());
+    f.set_status(if running { t("flyout.running") } else { t("flyout.not_running") }.into());
     f.window().set_position(slint::PhysicalPosition::new(-10000, -10000));  // off screen until measured
     let _ = f.show();
     // Slint makes the native window on the next event loop turn: place it then

@@ -13,14 +13,61 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// GitHub repo the update check reads releases from
 pub const REPO: &str = "Liovera/FaithfulVI";
 
-static TR: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-/// Turkish when Windows' display language is Turkish
-pub fn is_tr() -> bool {
-    *TR.get_or_init(|| unsafe { windows_sys::Win32::Globalization::GetUserDefaultUILanguage() } & 0x3FF == 0x1F)
+// ---------- text: lang\<code>.lang, embedded by build.rs ----------
+
+include!(concat!(env!("OUT_DIR"), "/langs.rs"));
+type Strings = std::collections::HashMap<&'static str, String>;
+static LANG: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// The Windows display language's ISO 639-1 code ("tr" for tr-TR)
+fn system_lang() -> String {
+    use windows_sys::Win32::Globalization::{GetUserDefaultUILanguage, LCIDToLocaleName};
+    let mut buf = [0u16; 85];
+    let n = unsafe { LCIDToLocaleName(GetUserDefaultUILanguage() as u32, buf.as_mut_ptr(), 85, 0) };
+    String::from_utf16_lossy(&buf[..(n.max(1) - 1) as usize]).split('-').next().unwrap_or_default().to_lowercase()
 }
-/// Force a language (the setup's /tr and /en); only before the first t()
-pub fn force_tr(tr: bool) { let _ = TR.set(tr); }
-pub fn t<'a>(en: &'a str, tr: &'a str) -> &'a str { if is_tr() { tr } else { en } }
+/// Force a language (the setup's /tr, /en...); only before the first t(). False if there is no such lang file.
+pub fn force_lang(code: &str) -> bool {
+    LANGS.iter().any(|(c, _)| *c == code) && LANG.set(code.to_string()).is_ok()
+}
+
+/// "key = value" lines; # comments, \n for a line break
+fn parse(src: &'static str) -> Strings {
+    src.lines()
+        .filter(|l| !l.trim_start().starts_with('#'))
+        .filter_map(|l| l.split_once('='))
+        .map(|(k, v)| (k.trim(), v.trim().replace("\\n", "\n")))
+        .collect()
+}
+fn lang_file(code: &str) -> Strings { LANGS.iter().find(|(c, _)| *c == code).map(|(_, s)| parse(s)).unwrap_or_default() }
+
+/// The text for a key in the current language, else English, else the key itself (so a missing one shows, not crashes)
+pub fn t(key: &str) -> &'static str {
+    static MAPS: std::sync::OnceLock<[Strings; 2]> = std::sync::OnceLock::new();
+    let [ours, en] = MAPS.get_or_init(|| [lang_file(LANG.get_or_init(system_lang)), lang_file("en")]);
+    ours.get(key).or_else(|| en.get(key)).map(String::as_str).unwrap_or_else(|| Box::leak(key.into()))
+}
+
+#[cfg(test)]
+mod tests {
+    /// Every t("key") in the source exists in en.lang, and no lang file has a key English lacks (a typo)
+    #[test]
+    fn lang_keys() {
+        let en = super::lang_file("en");
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        for f in ["play/src/main.rs", "play/src/update.rs", "installer/src/main.rs"] {
+            let src = std::fs::read_to_string(root.join(f)).unwrap();
+            let calls = src.match_indices("t(\"").filter(|(i, _)| !src[..*i].ends_with(|c: char| c.is_alphanumeric() || c == '_'));
+            for key in calls.map(|(i, _)| src[i + 3..].split('"').next().unwrap()) {
+                assert!(en.contains_key(key), "{f}: {key} is not in en.lang");
+            }
+        }
+        for (code, _) in super::LANGS {
+            for key in super::lang_file(code).keys() { assert!(en.contains_key(key), "{code}.lang: {key} is not in en.lang"); }
+        }
+        assert_eq!(super::lang_file("tr").len(), en.len(), "tr.lang is incomplete");
+    }
+}
 
 pub fn wide(s: &str) -> Vec<u16> { s.encode_utf16().chain([0]).collect() }
 

@@ -1,0 +1,57 @@
+# FaithfulVI Türkçe metinler. Anahtarlar ve kurallar için en.lang dosyasına bakın.
+
+# ---------- PlayGTAVI.exe ----------
+play.already_running = Grand Theft Auto VI zaten çalışıyor.
+play.vodka_open_failed = VODKA başlatıcısı açılamadı:
+
+# Tepsi menüsü
+tray.show_launcher = VODKA başlatıcısını göster
+tray.hide_launcher = VODKA başlatıcısını gizle
+tray.stop_game = Oyunu durdur
+tray.exit_all = Oyundan ve başlatıcıdan çık
+tray.settings = FaithfulVI ayarları…
+confirm.stop_game = Grand Theft Auto VI durdurulsun mu?\nKaydedilmemiş ilerleme kaybolur.
+confirm.exit_all = Grand Theft Auto VI ve VODKA başlatıcısı kapatılsın mı?\nKaydedilmemiş ilerleme kaybolur.
+
+# Ayarlar paneli
+flyout.discord = Discord etkinliği
+flyout.discord_caption = Discord profilinde Grand Theft Auto VI'yı göster
+flyout.tray = Oynarken VODKA'yı gizle
+flyout.tray_caption = Oyun kapanana kadar VODKA başlatıcısını tepside tut
+flyout.running = Çalışıyor
+flyout.not_running = Çalışmıyor
+
+# Güncelleme denetimi
+update.ask = FaithfulVI {new} çıktı (sizdeki: {current}).\n\nŞimdi yüklensin mi? Kurulum bitince oyunu yeniden başlatın.\nBu sürümü atlamak için Hayır'ı seçin.
+update.failed = Güncelleme indirilemedi. Oyun mevcut sürümle başlıyor.
+
+# ---------- Kurulum ----------
+setup.title = FaithfulVI Kurulumu
+setup.cancel = İptal
+setup.close = Kapat
+
+install.sub = VODKA için Discord etkinliği, VI logosu ve düzenli bir sistem tepsisi.
+install.game_folder = GTA VI oyun klasörü
+install.vodka = VODKA başlatıcısı
+install.browse = Gözat…
+install.desktop_shortcut = Masaüstü kısayolu
+install.start_shortcut = Başlat menüsü kısayolu
+install.button = Yükle
+install.not_found = Bulunamadı. {file} dosyasını seçin
+install.choose_file = {file} dosyasını seçin.
+install.find_game = GTA VI oyununu bulun ({file})
+install.game_filter = GTA VI oyunu
+install.find_vodka = vodka-launcher.exe dosyasını bulun
+install.done_sub = FaithfulVI yüklendi.
+install.ready = Oynamaya hazır
+install.no_shortcuts = Kısayol oluşturulmadı. Oynamak için oyun klasöründeki PlayGTAVI.exe dosyasını çalıştırın.
+install.open_from = Grand Theft Auto VI kısayolunu {place} açın.
+install.place_both = masaüstünden veya Başlat menüsünden
+install.place_desktop = masaüstünden
+install.place_start = Başlat menüsünden
+
+uninstall.heading = Başlatıcıyı kaldır
+uninstall.body = Bu işlem PlayGTAVI.exe'yi ve başlık modunu oyun klasöründen, Grand Theft Auto VI kısayollarını da kaldırır. VODKA ve oyun olduğu gibi kalır.
+uninstall.button = Kaldır
+uninstall.done_heading = Kaldırıldı
+uninstall.done = FaithfulVI kaldırıldı.

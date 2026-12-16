@@ -4,7 +4,7 @@
 //!   setup.exe              install
 //!   setup.exe /uninstall   remove (registered in Apps & features as "Grand Theft Auto VI")
 //!   setup.exe /test <dir>  headless install with <dir> as the game folder, shortcut there too, no registry
-//!   /tr or /en             force Turkish or English (default: the Windows display language)
+//!   /<code>                force a language from lang\<code>.lang, e.g. /tr or /en (default: the Windows display language)
 #![windows_subsystem = "windows"]
 use common::{t, Settings, DEFAULT_VODKA, GAME_NAME, PRODUCT, VERSION};
 use std::cell::RefCell;
@@ -114,9 +114,7 @@ fn find_game_dir() -> Option<PathBuf> {
 
 fn main() {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
-    if args.iter().any(|a| a == "/tr") { common::force_tr(true); }
-    if args.iter().any(|a| a == "/en") { common::force_tr(false); }
-    args.retain(|a| a != "/tr" && a != "/en");
+    args.retain(|a| !a.strip_prefix('/').is_some_and(common::force_lang));  // /tr, /en...: a lang file's code
 
     if args.len() > 1 && args[0] == "/test" {
         let dir = PathBuf::from(&args[1]);
@@ -128,8 +126,8 @@ fn main() {
     }
     let ui = SetupWindow::new().unwrap();
     ui.set_dark(common::dark_mode());
-    ui.set_window_title(t("FaithfulVI Setup", "FaithfulVI Kurulumu").into());
-    ui.set_secondary_text(t("Cancel", "İptal").into());
+    ui.set_window_title(t("setup.title").into());
+    ui.set_secondary_text(t("setup.cancel").into());
     ui.on_secondary({ let w = ui.as_weak(); move || { let _ = w.unwrap().hide(); } });
     if args.first().map(String::as_str) == Some("/uninstall") { uninstall_page(&ui) } else { install_page(&ui) }
 
@@ -158,28 +156,24 @@ fn finish(ui: &SetupWindow, heading: &str, icon: &str, msg: &str) {
     ui.set_error("".into());
     ui.set_msg_icon(icon.into());
     ui.set_msg(msg.into());
-    ui.set_primary_text(t("Close", "Kapat").into());
+    ui.set_primary_text(t("setup.close").into());
     ui.set_secondary_visible(false);
     let w = ui.as_weak();
     ui.on_primary(move || { let _ = w.unwrap().hide(); });
 }
 
 fn uninstall_page(ui: &SetupWindow) {
-    ui.set_heading(t("Remove launcher", "Başlatıcıyı kaldır").into());
+    ui.set_heading(t("uninstall.heading").into());
     ui.set_sub(GAME_NAME.into());
     ui.set_install_page(false);
     ui.set_msg_icon("\u{E74D}".into());
-    ui.set_msg(if common::is_tr() {
-        format!("Bu işlem PlayGTAVI.exe'yi ve başlık modunu oyun klasöründen, {GAME_NAME} kısayollarını da kaldırır. VODKA ve oyun olduğu gibi kalır.")
-    } else {
-        format!("This removes PlayGTAVI.exe and the title mod from the game folder and the {GAME_NAME} shortcuts. VODKA and the game stay as they are.")
-    }.into());
-    ui.set_primary_text(t("Remove", "Kaldır").into());
+    ui.set_msg(t("uninstall.body").into());
+    ui.set_primary_text(t("uninstall.button").into());
     let w = ui.as_weak();
     ui.on_primary(move || {
         let ui = w.unwrap();
         match do_uninstall() {
-            Ok(()) => finish(&ui, t("Removed", "Kaldırıldı"), "\u{E73E}", &format!("{PRODUCT} {}", t("has been removed.", "kaldırıldı."))),
+            Ok(()) => finish(&ui, t("uninstall.done_heading"), "\u{E73E}", t("uninstall.done")),
             Err(e) => ui.set_error(e.to_string().into()),
         }
     });
@@ -187,13 +181,13 @@ fn uninstall_page(ui: &SetupWindow) {
 
 fn install_page(ui: &SetupWindow) {
     ui.set_heading(PRODUCT.into());
-    ui.set_sub(t("Discord activity, the VI logo and a tidy tray for VODKA.", "VODKA için Discord etkinliği, VI logosu ve düzenli bir sistem tepsisi.").into());
-    ui.set_t_gamedir(t("GTA VI game folder", "GTA VI oyun klasörü").into());
-    ui.set_t_vodka(t("VODKA launcher", "VODKA başlatıcısı").into());
-    ui.set_t_browse(t("Browse…", "Gözat…").into());
-    ui.set_t_desk(t("Desktop shortcut", "Masaüstü kısayolu").into());
-    ui.set_t_start(t("Start menu shortcut", "Başlat menüsü kısayolu").into());
-    ui.set_primary_text(t("Install", "Yükle").into());
+    ui.set_sub(t("install.sub").into());
+    ui.set_t_gamedir(t("install.game_folder").into());
+    ui.set_t_vodka(t("install.vodka").into());
+    ui.set_t_browse(t("install.browse").into());
+    ui.set_t_desk(t("install.desktop_shortcut").into());
+    ui.set_t_start(t("install.start_shortcut").into());
+    ui.set_primary_text(t("install.button").into());
 
     struct Paths { game: Option<PathBuf>, vodka: Option<PathBuf> }
     let vodka = Some(PathBuf::from(Settings::load().vodka_launcher)).filter(|p| p.exists())
@@ -204,7 +198,7 @@ fn install_page(ui: &SetupWindow) {
         move || {
             let ui = w.unwrap();
             let p = paths.borrow();
-            let missing = |what: &str| if common::is_tr() { format!("Bulunamadı. {what} dosyasını seçin") } else { format!("Not found. Choose {what}") };
+            let missing = |what: &str| t("install.not_found").replace("{file}", what);
             ui.set_game_dir(p.game.as_ref().map(|d| d.display().to_string()).unwrap_or_else(|| missing(GAME_EXE)).into());
             ui.set_vodka(p.vodka.as_ref().map(|d| d.display().to_string()).unwrap_or_else(|| missing("vodka-launcher.exe")).into());
             ui.set_primary_enabled(p.game.is_some() && p.vodka.is_some());
@@ -217,15 +211,15 @@ fn install_page(ui: &SetupWindow) {
         let f = rfd::FileDialog::new().set_title(title).add_filter(filter, &["exe"]).set_file_name(want)
             .set_parent(&ui.window().window_handle()).pick_file()?;
         if f.file_name().is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case(want)) { ui.set_error("".into()); return Some(f); }
-        ui.set_error(if common::is_tr() { format!("{want} dosyasını seçin.") } else { format!("Choose {want}.") }.into());
+        ui.set_error(t("install.choose_file").replace("{file}", want).into());
         None
     };
     ui.on_browse_game({
         let (w, paths, update) = (ui.as_weak(), paths.clone(), update.clone());
         move || {
             let ui = w.unwrap();
-            let title = if common::is_tr() { format!("GTA VI oyununu bulun ({GAME_EXE})") } else { format!("Find the GTA VI game ({GAME_EXE})") };
-            if let Some(f) = pick(&ui, title, t("GTA VI game", "GTA VI oyunu"), GAME_EXE) {
+            let title = t("install.find_game").replace("{file}", GAME_EXE);
+            if let Some(f) = pick(&ui, title, t("install.game_filter"), GAME_EXE) {
                 paths.borrow_mut().game = f.parent().map(Path::to_path_buf);
                 update();
             }
@@ -235,7 +229,7 @@ fn install_page(ui: &SetupWindow) {
         let (w, paths, update) = (ui.as_weak(), paths.clone(), update.clone());
         move || {
             let ui = w.unwrap();
-            if let Some(f) = pick(&ui, t("Find vodka-launcher.exe", "vodka-launcher.exe dosyasını bulun").into(), t("VODKA launcher", "VODKA başlatıcısı"), "vodka-launcher.exe") {
+            if let Some(f) = pick(&ui, t("install.find_vodka").into(), t("install.vodka"), "vodka-launcher.exe") {
                 paths.borrow_mut().vodka = Some(f);
                 update();
             }
@@ -250,17 +244,16 @@ fn install_page(ui: &SetupWindow) {
         if ui.get_desk() { links.push(desktop_lnk()); }
         if ui.get_start() { links.push(start_lnk()); }
         if let Err(e) = do_install(game, &vodka.to_string_lossy(), &links, true) { ui.set_error(e.to_string().into()); return; }
-        ui.set_sub(format!("{PRODUCT} {}", t("is installed.", "yüklendi.")).into());
+        ui.set_sub(t("install.done_sub").into());
         let place = match (ui.get_desk(), ui.get_start()) {
-            (true, true) => t("desktop or Start menu", "masaüstünden veya Başlat menüsünden"),
-            (true, false) => t("desktop", "masaüstünden"),
-            _ => t("Start menu", "Başlat menüsünden"),
+            (true, true) => t("install.place_both"),
+            (true, false) => t("install.place_desktop"),
+            _ => t("install.place_start"),
         };
         let msg = if links.is_empty() {
-            t("No shortcuts were made. Start PlayGTAVI.exe in the game folder to play.",
-              "Kısayol oluşturulmadı. Oynamak için oyun klasöründeki PlayGTAVI.exe dosyasını çalıştırın.").to_string()
-        } else if common::is_tr() { format!("{GAME_NAME} kısayolunu {place} açın.") } else { format!("Open {GAME_NAME} from your {place}.") };
-        finish(&ui, t("Ready to play", "Oynamaya hazır"), "\u{E73E}", &msg);
+            t("install.no_shortcuts").to_string()
+        } else { t("install.open_from").replace("{place}", place) };
+        finish(&ui, t("install.ready"), "\u{E73E}", &msg);
     });
 }
 

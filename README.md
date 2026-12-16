@@ -43,7 +43,7 @@ FaithfulVI makes the game feel like a proper PC game: it opens VODKA for you, gi
   - **Right click:** show or hide VODKA, stop the game, exit the game and VODKA, settings.
 - **Settings flyout.** Discord activity on or off, and hide VODKA while playing. Changes apply instantly.
 - **Updates.** When you start the game, FaithfulVI checks this repository for a newer release and offers to install it. Choosing No skips that version.
-- **English and Turkish**, following your Windows display language.
+- **English and Turkish**, following your Windows display language. All text lives in [`lang`](lang): to add a language, copy `en.lang` to `<code>.lang`, translate it and rebuild.
 - **Clean install and uninstall.** It installs per user with no admin rights, and removes itself completely from *Apps & features* (listed as *Grand Theft Auto VI*).
 
 ## Install
@@ -86,7 +86,8 @@ The setup is written to `dist\FaithfulVI Setup <version>.exe`, with PlayGTAVI an
 | `play` | PlayGTAVI.exe: launcher, tray, flyout, Discord, updates |
 | `title_mod` | the VODKA title and logo mod |
 | `installer` | setup and uninstaller |
-| `common` | shared settings, VODKA config reading and window backdrops |
+| `common` | shared text loading, settings, VODKA config reading and window backdrops |
+| `lang` | the program's text, one `<code>.lang` file per language |
 | `assets` | icons |
 | `legacy-1.0.2` | the original C#, C and PowerShell version, for reference |
 
