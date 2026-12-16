@@ -9,7 +9,7 @@ slint = { version = "1.19", features = ["raw-window-handle-06"] }
 raw-window-handle = "0.6"
 tray-icon = "0.28"
 serde_json = "1"
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_System_Threading", "Win32_System_Diagnostics_ToolHelp", "Win32_Graphics_Dwm", "Wdk_System_Threading", "Win32_System_Kernel", "Win32_Security"] }
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_System_Threading", "Win32_System_Diagnostics_ToolHelp", "Win32_Graphics_Dwm", "Wdk_System_Threading", "Win32_System_Kernel", "Win32_Security", "Win32_Networking_WinHttp"] }
 
 [build-dependencies]
 slint-build = "1.19"
