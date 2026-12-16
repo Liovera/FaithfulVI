@@ -37,6 +37,7 @@ FaithfulVI makes the game feel like a proper PC game: it opens VODKA for you, gi
 
 - **One shortcut to play.** A *Grand Theft Auto VI* shortcut on the desktop and in the Start menu opens VODKA. If the game is already running, it tells you instead of opening a second copy.
 - **Real window title and logo.** A small VODKA mod keeps the game window titled *Grand Theft Auto VI* with the VI logo, instead of VODKA's frame-rate text, without flicker. It's loaded through VODKA's own `mods` folder, so it doesn't touch VODKA's code or the game executable.
+- **VI-styled launcher.** When PlayGTAVI opens VODKA, the launcher shows the VI logo in place of its wordmark, uses a pink accent on its default theme, and hides its community and donation links. This is styled at runtime through WebView2's DevTools port, so VODKA's files stay as they are. While the launcher is open, that port listens on this PC only.
 - **Discord Rich Presence.** Shows *Grand Theft Auto VI* with the VI artwork and play time while the game runs. You can switch it off at any time.
 - **System tray.** While you play, VODKA hides in the tray behind a *Grand Theft Auto VI* icon:
   - **Left click:** settings flyout, at the bottom right like Windows' own flyouts.

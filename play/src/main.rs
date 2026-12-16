@@ -2,7 +2,7 @@
 //!  - hides the launcher in the tray ("Grand Theft Auto VI" icon; left click opens the settings flyout)
 //!  - tray menu: show launcher, stop game, exit game and launcher, settings flyout
 //!  - Discord activity "Grand Theft Auto VI"
-//! It also puts the title mod (faithfulvi_title.dll) into VODKA's mods folder before each launch.
+//! It also gives the launcher the VI logo and a pink theme (skin.rs), and puts the title mod (faithfulvi_title.dll) into VODKA's mods folder before each launch.
 //! Quits once the launcher is closed and no game runs.
 #![windows_subsystem = "windows"]
 use common::{t, wide, Settings, GAME_NAME};
@@ -18,6 +18,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 mod discord;
 mod procs;
+mod skin;
 mod update;
 
 slint::include_modules!();
@@ -62,8 +63,14 @@ fn main() {
     let settings = Settings::load();
     place_title_mod();
     let vodka = PathBuf::from(&settings.vodka_launcher);
-    let launcher = match std::process::Command::new(&vodka).current_dir(vodka.parent().unwrap_or(Path::new("."))).spawn() {
-        Ok(c) => c,
+    let mut cmd = std::process::Command::new(&vodka);
+    cmd.current_dir(vodka.parent().unwrap_or(Path::new(".")));
+    let skin_port = skin::prepare(&mut cmd);
+    let launcher = match cmd.spawn() {
+        Ok(c) => {
+            if let Some(port) = skin_port { skin::spawn(port); }
+            c
+        }
         Err(e) => {
             common::message(&format!("{}\n{}\n\n{e}", t("play.vodka_open_failed"), vodka.display()), 0x10);
             return;

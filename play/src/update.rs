@@ -7,11 +7,11 @@ use std::process::Command;
 use windows_sys::Win32::Networking::WinHttp::*;
 
 /// Closes a WinHTTP handle when dropped
-struct H(*mut c_void);
+pub struct H(pub *mut c_void);
 impl Drop for H {
     fn drop(&mut self) { unsafe { WinHttpCloseHandle(self.0) }; }
 }
-fn h(p: *mut c_void) -> Option<H> { (!p.is_null()).then_some(H(p)) }
+pub fn h(p: *mut c_void) -> Option<H> { (!p.is_null()).then_some(H(p)) }
 
 /// HTTPS GET into `out`, following redirects (GitHub asset links redirect). None on any failure or non-2xx.
 /// `timeout_ms` bounds each step (resolve, connect, each read), so a stalled transfer fails instead of hanging.
