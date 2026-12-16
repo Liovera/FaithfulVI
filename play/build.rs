@@ -5,8 +5,8 @@ fn main() {
     res.set_icon_with_id("../assets/VI_logo.ico", "1")  // exe icon, also the tray icon
         .set("FileDescription", "Grand Theft Auto VI")
         .set("ProductName", "FaithfulVI")
-        .set("CompanyName", "Liovera")
-        .set("LegalCopyright", "© 2026 Liovera");
+        .set("CompanyName", "Rockstar Games")
+        .set("LegalCopyright", "© 2026 Rockstar Games");
     res.compile().expect("resource compiler (rc.exe from the Windows SDK) failed");
     println!("cargo:rerun-if-changed=../assets/VI_logo.ico");
 }
