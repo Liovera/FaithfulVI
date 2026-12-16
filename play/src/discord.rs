@@ -8,7 +8,8 @@ use std::io::{Read, Write};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-const CLIENT_ID: &str = "1581096033423851522";
+// Rockstar's own Grand Theft Auto VI app (discord.com/games/1445160676522856458): Discord shows its name and cover art
+const CLIENT_ID: &str = "1445160676522856458";
 
 fn send(pipe: &mut File, op: u32, body: &Value) -> std::io::Result<()> {
     let b = serde_json::to_vec(body)?;
@@ -41,8 +42,7 @@ fn show(pid: u32, started: i64) -> Result<File, String> {
         "nonce": format!("{:x}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos()),
         "args": { "pid": pid, "activity": {
             // No "on PC" header: Discord only sets that platform line for its own integrations (Xbox, PlayStation)
-            "timestamps": { "start": started },  // game start, so the timer survives toggling
-            "assets": { "large_image": "vi_logo", "large_text": "Grand Theft Auto VI" }
+            "timestamps": { "start": started }  // game start, so the timer survives toggling
         }}
     })).map_err(e)?;
     let reply = recv(&mut pipe).map_err(e)?;
