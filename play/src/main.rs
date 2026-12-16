@@ -70,6 +70,8 @@ fn main() {
         }
     };
     let launcher = Rc::new(RefCell::new(launcher));
+    // VODKA may restart itself (update) or hand over to an already open launcher: any copy still running counts
+    let launcher_exe = vodka.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
 
     let shared = Arc::new(Mutex::new(Shared { game: None, discord: settings.discord }));
     discord::spawn(shared.clone());
@@ -94,7 +96,7 @@ fn main() {
                     shared.lock().unwrap().game = Some((game.pid, game.started_unix()));
                     *p = Some(start_playing(game));
                 }
-                None if launcher.borrow_mut().try_wait().map(|s| s.is_some()).unwrap_or(true) => {
+                None if launcher.borrow_mut().try_wait().map(|s| s.is_some()).unwrap_or(true) && procs::find(&launcher_exe).is_empty() => {
                     let _ = slint::quit_event_loop();
                 }
                 None => {}
@@ -111,6 +113,8 @@ fn main() {
             *p = None;
             return;
         }
+        // VODKA restarted itself (update): follow its new window
+        if pl.launcher_hwnd.is_null() || unsafe { IsWindow(pl.launcher_hwnd) } == 0 { pl.launcher_hwnd = launcher_window(); }
         // Keep re-hiding: VODKA's own auto-minimize would otherwise make it visible again
         if st.borrow().tray_launcher && !pl.launcher_shown && !pl.launcher_hwnd.is_null() && unsafe { IsWindowVisible(pl.launcher_hwnd) } != 0 {
             unsafe { ShowWindow(pl.launcher_hwnd, SW_HIDE); }
@@ -151,9 +155,11 @@ fn main() {
     slint::run_event_loop_until_quit().unwrap();
 }
 
+/// The launcher's MainWindowHandle is a Tao helper window, so find the real Tauri one (null if none)
+fn launcher_window() -> HWND { unsafe { FindWindowW(wide("Tauri Window").as_ptr(), wide("VODKA").as_ptr()) } }
+
 fn start_playing(game: procs::Proc) -> Playing {
-    // The launcher's MainWindowHandle is a Tao helper window, so find the real Tauri one
-    let launcher_hwnd = unsafe { FindWindowW(wide("Tauri Window").as_ptr(), wide("VODKA").as_ptr()) };
+    let launcher_hwnd = launcher_window();
     let items = [
         MenuItem::new(t("tray.show_launcher"), true, None),
         MenuItem::new(t("tray.stop_game"), true, None),
@@ -201,7 +207,8 @@ fn setup_flyout(f: &Flyout, settings: &Rc<RefCell<Settings>>, shared: &Arc<Mutex
         let _ = s.save();
         sh.lock().unwrap().discord = s.discord;
         if !s.tray_launcher {
-            if let Some(p) = pl.borrow().as_ref() { show_launcher(p); }
+            // try_: the tray timer holds it mutably while a confirm box runs its own message loop
+            if let Ok(p) = pl.try_borrow() { if let Some(p) = p.as_ref() { show_launcher(p); } }
         }
     });
     let w = f.as_weak();

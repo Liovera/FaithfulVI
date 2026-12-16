@@ -25,9 +25,10 @@ impl Proc {
     }
     fn command_line(&self) -> String {
         // ProcessCommandLineInformation (60): a UNICODE_STRING followed by its text
-        let mut buf = vec![0u8; 8192];
+        // u64s so the UNICODE_STRING is aligned; 64 KiB + header fits the longest possible command line (32767 chars)
+        let mut buf = vec![0u64; 8200];
         let mut len = 0u32;
-        let st = unsafe { NtQueryInformationProcess(self.handle, 60, buf.as_mut_ptr() as _, buf.len() as u32, &mut len) };
+        let st = unsafe { NtQueryInformationProcess(self.handle, 60, buf.as_mut_ptr() as _, (buf.len() * 8) as u32, &mut len) };
         if st < 0 { return String::new(); }
         let us = unsafe { &*(buf.as_ptr() as *const windows_sys::Win32::Foundation::UNICODE_STRING) };
         let s = unsafe { std::slice::from_raw_parts(us.Buffer, us.Length as usize / 2) };

@@ -50,6 +50,13 @@ fn show(pid: u32, started: i64) -> Result<File, String> {
     Ok(pipe)
 }
 
+/// False once Discord has closed its end of the pipe
+fn alive(pipe: &File) -> bool {
+    use std::os::windows::io::AsRawHandle;
+    let n = std::ptr::null_mut();
+    unsafe { windows_sys::Win32::System::Pipes::PeekNamedPipe(pipe.as_raw_handle() as _, n, 0, n as _, n as _, n as _) != 0 }
+}
+
 /// Keeps the activity in step with the game and the Discord setting; retries every 15 s while Discord is closed
 pub fn spawn(shared: Arc<Mutex<Shared>>) {
     std::thread::spawn(move || {
@@ -63,6 +70,8 @@ pub fn spawn(shared: Arc<Mutex<Shared>>) {
                     Err(_) => next_try = Instant::now() + Duration::from_secs(15),
                 },
                 (None, _, true) | (_, false, true) => { pipe = None; next_try = Instant::now(); }  // closing the pipe clears it
+                // Discord quit or restarted: drop the dead pipe so the activity comes back on its next start
+                (Some(_), true, true) if !alive(pipe.as_ref().unwrap()) => { pipe = None; next_try = Instant::now(); }
                 _ => {}
             }
             std::thread::sleep(Duration::from_millis(500));

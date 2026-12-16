@@ -54,7 +54,9 @@ unsafe extern "system" fn run(_: *mut core::ffi::c_void) -> u32 {
         EnumWindows(Some(find_game_window), &mut h as *mut HWND as LPARAM);
         if h.is_null() { windows_sys::Win32::System::Threading::Sleep(100); }
     }
-    ORIG.store(SetWindowLongPtrW(h, GWLP_WNDPROC, proc as usize as isize), Relaxed);
+    // Store the original before swapping: the game thread can call proc the moment it's installed
+    ORIG.store(GetWindowLongPtrW(h, GWLP_WNDPROC), Relaxed);
+    SetWindowLongPtrW(h, GWLP_WNDPROC, proc as *const () as isize);
     SetWindowTextW(h, TITLE.as_ptr());
     if BIG.load(Relaxed) != 0 {
         SendMessageW(h, WM_SETICON, ICON_BIG as WPARAM, BIG.load(Relaxed));
