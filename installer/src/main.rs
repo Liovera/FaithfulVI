@@ -7,9 +7,8 @@
 //!   /<code>                force a language from lang\<code>.lang, e.g. /tr or /en (default: the Windows display language)
 #![windows_subsystem = "windows"]
 use common::{t, Settings, DEFAULT_VODKA, GAME_NAME, PRODUCT, VERSION};
-use std::cell::RefCell;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use winreg::{enums::HKEY_CURRENT_USER, RegKey};
 
@@ -20,6 +19,7 @@ type R<T> = Result<T, Box<dyn std::error::Error>>;
 const UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\GTAVI-VodkaLauncher";
 const GAME_EXE: &str = "game_scarlett_master.exe";
 const MOD_FILE: &str = "faithfulvi_title.dll";
+const VODKA_EXE: &str = "vodka-launcher.exe";
 /// What we put in the game folder (path, contents); uninstall removes these again
 const FILES: [(&str, &[u8]); 2] = [
     ("PlayGTAVI.exe", include_bytes!("../../target/release/PlayGTAVI.exe")),
@@ -73,7 +73,7 @@ fn do_install(game_dir: &Path, vodka: &str, shortcuts: &[PathBuf], register: boo
     Ok(())
 }
 
-fn do_uninstall() -> R<()> {
+fn do_uninstall(wipe_game: bool) -> R<()> {
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
     if let Ok(game_dir) = hkcu.open_subkey(UNINSTALL_KEY).and_then(|k| k.get_value::<String, _>("InstallLocation")) {
         let game_dir = PathBuf::from(game_dir);
@@ -85,6 +85,8 @@ fn do_uninstall() -> R<()> {
         for (name, _) in FILES { remove(&game_dir.join(name))?; }
         for name in LEGACY { remove(&game_dir.join(name))?; }
         let _ = std::fs::remove_dir(game_dir.join("mods"));  // only if empty
+        // only a folder that still holds the game, so a stale registry path can't wipe something else
+        if wipe_game && game_dir.join(GAME_EXE).exists() { std::fs::remove_dir_all(&game_dir)?; }
     }
     // PlayGTAVI.exe also copies the title mod into VODKA's own mods folder (VODKA 0.7.0+)
     if let Some(dir) = common::vodka_mods_dir() {
@@ -105,9 +107,46 @@ fn do_uninstall() -> R<()> {
     Ok(())
 }
 
-/// The game folder VODKA is set up with, if it still holds the game
+/// The game folder VODKA is set up with, or our last install's, if it still holds the game
 fn find_game_dir() -> Option<PathBuf> {
-    common::vodka_setting("gameDir").map(PathBuf::from).filter(|d| d.join(GAME_EXE).exists())
+    let prev = RegKey::predef(HKEY_CURRENT_USER).open_subkey(UNINSTALL_KEY).and_then(|k| k.get_value::<String, _>("InstallLocation")).ok();
+    common::vodka_setting("gameDir").into_iter().chain(prev).map(PathBuf::from).find(|d| d.join(GAME_EXE).exists())
+}
+
+/// The VODKA launcher from our settings, beside VODKA's vodka.exe, or at its default install path
+fn find_vodka() -> Option<PathBuf> {
+    let beside_larp = common::vodka_setting("larpExe").and_then(|e| Some(Path::new(&e).parent()?.join(VODKA_EXE)));
+    [Some(PathBuf::from(Settings::load().vodka_launcher)), beside_larp, Some(PathBuf::from(DEFAULT_VODKA))]
+        .into_iter().flatten().find(|p| p.exists())
+}
+
+/// Breadth-first walk of the fixed drives for these file names (shallowest hit wins); stops once all are found.
+/// Skips Windows, $Recycle.Bin and links (junctions loop). shortcut: 7 folders deep, raise it if games sit deeper.
+fn search_drives(names: &[&str]) -> Vec<Option<PathBuf>> {
+    let mut found = vec![None; names.len()];
+    let mut level: Vec<PathBuf> = (b'A'..=b'Z').map(|c| format!("{}:\\", c as char))
+        .filter(|d| unsafe { windows::Win32::Storage::FileSystem::GetDriveTypeW(&windows::core::HSTRING::from(d.as_str())) } == 3)  // DRIVE_FIXED
+        .map(PathBuf::from).collect();
+    for _ in 0..7 {
+        let mut next = Vec::new();
+        for dir in &level {
+            let Ok(rd) = std::fs::read_dir(dir) else { continue };
+            for e in rd.flatten() {
+                let (Ok(ft), name) = (e.file_type(), e.file_name()) else { continue };
+                let name = name.to_string_lossy();
+                if ft.is_dir() {
+                    if !name.starts_with('$') && !name.eq_ignore_ascii_case("Windows") && name != "System Volume Information" { next.push(e.path()); }
+                } else if ft.is_file() {
+                    for (i, want) in names.iter().enumerate() {
+                        if found[i].is_none() && name.eq_ignore_ascii_case(want) { found[i] = Some(e.path()); }
+                    }
+                }
+            }
+            if found.iter().all(Option::is_some) { return found; }
+        }
+        level = next;
+    }
+    found
 }
 
 // ---------- UI ----------
@@ -129,7 +168,8 @@ fn main() {
     ui.set_window_title(t("setup.title").into());
     ui.set_secondary_text(t("setup.cancel").into());
     ui.on_secondary({ let w = ui.as_weak(); move || { let _ = w.unwrap().hide(); } });
-    if args.first().map(String::as_str) == Some("/uninstall") { uninstall_page(&ui) } else { install_page(&ui) }
+    // anywhere in args: a /code with no lang file stays there
+    if args.iter().any(|a| a == "/uninstall") { uninstall_page(&ui) } else { install_page(&ui) }
 
     // Mica, once Slint has made the native window
     let _ = ui.show();
@@ -153,6 +193,7 @@ fn main() {
 fn finish(ui: &SetupWindow, heading: &str, icon: &str, msg: &str) {
     ui.set_heading(heading.into());
     ui.set_install_page(false);
+    ui.set_t_wipe("".into());
     ui.set_error("".into());
     ui.set_msg_icon(icon.into());
     ui.set_msg(msg.into());
@@ -169,10 +210,12 @@ fn uninstall_page(ui: &SetupWindow) {
     ui.set_msg_icon("\u{E74D}".into());
     ui.set_msg(t("uninstall.body").into());
     ui.set_primary_text(t("uninstall.button").into());
+    ui.set_t_wipe(t("uninstall.wipe_game").into());
+    ui.set_t_wipe_warn(t("uninstall.wipe_game_warn").into());
     let w = ui.as_weak();
     ui.on_primary(move || {
         let ui = w.unwrap();
-        match do_uninstall() {
+        match do_uninstall(ui.get_wipe()) {
             Ok(()) => finish(&ui, t("uninstall.done_heading"), "\u{E73E}", t("uninstall.done")),
             Err(e) => ui.set_error(e.to_string().into()),
         }
@@ -189,22 +232,40 @@ fn install_page(ui: &SetupWindow) {
     ui.set_t_start(t("install.start_shortcut").into());
     ui.set_primary_text(t("install.button").into());
 
-    struct Paths { game: Option<PathBuf>, vodka: Option<PathBuf> }
-    let vodka = Some(PathBuf::from(Settings::load().vodka_launcher)).filter(|p| p.exists())
-        .or_else(|| Some(PathBuf::from(DEFAULT_VODKA)).filter(|p| p.exists()));
-    let paths = Rc::new(RefCell::new(Paths { game: find_game_dir(), vodka }));
+    struct Paths { game: Option<PathBuf>, vodka: Option<PathBuf>, searching: bool }
+    let (game, vodka) = (find_game_dir(), find_vodka());
+    let searching = game.is_none() || vodka.is_none();
+    let paths = Arc::new(Mutex::new(Paths { game, vodka, searching }));
     let update = {
         let (w, paths) = (ui.as_weak(), paths.clone());
         move || {
             let ui = w.unwrap();
-            let p = paths.borrow();
-            let missing = |what: &str| t("install.not_found").replace("{file}", what);
+            let p = paths.lock().unwrap();
+            let missing = |what: &str| t(if p.searching { "install.searching" } else { "install.not_found" }).replace("{file}", what);
             ui.set_game_dir(p.game.as_ref().map(|d| d.display().to_string()).unwrap_or_else(|| missing(GAME_EXE)).into());
-            ui.set_vodka(p.vodka.as_ref().map(|d| d.display().to_string()).unwrap_or_else(|| missing("vodka-launcher.exe")).into());
+            ui.set_vodka(p.vodka.as_ref().map(|d| d.display().to_string()).unwrap_or_else(|| missing(VODKA_EXE)).into());
             ui.set_primary_enabled(p.game.is_some() && p.vodka.is_some());
         }
     };
     update();
+    // Not where VODKA or a past install said: look on the drives without freezing the window
+    if searching {
+        let (paths, update) = (paths.clone(), update.clone());
+        std::thread::spawn(move || {
+            let mut hits = search_drives(&[GAME_EXE, VODKA_EXE]).into_iter();
+            let (game, vodka) = (hits.next().flatten(), hits.next().flatten());
+            let _ = slint::invoke_from_event_loop(move || {
+                {
+                    let mut p = paths.lock().unwrap();
+                    p.searching = false;
+                    // a folder the user browsed to meanwhile wins
+                    if p.game.is_none() { p.game = game.and_then(|f| f.parent().map(Path::to_path_buf)); }
+                    if p.vodka.is_none() { p.vodka = vodka; }
+                }
+                update();
+            });
+        });
+    }
 
     // Pick a file by its exact name (the dialog can only filter by extension, so check it after)
     let pick = |ui: &SetupWindow, title: String, filter: &str, want: &str| -> Option<PathBuf> {
@@ -220,7 +281,7 @@ fn install_page(ui: &SetupWindow) {
             let ui = w.unwrap();
             let title = t("install.find_game").replace("{file}", GAME_EXE);
             if let Some(f) = pick(&ui, title, t("install.game_filter"), GAME_EXE) {
-                paths.borrow_mut().game = f.parent().map(Path::to_path_buf);
+                paths.lock().unwrap().game = f.parent().map(Path::to_path_buf);
                 update();
             }
         }
@@ -230,7 +291,7 @@ fn install_page(ui: &SetupWindow) {
         move || {
             let ui = w.unwrap();
             if let Some(f) = pick(&ui, t("install.find_vodka").into(), t("install.vodka"), "vodka-launcher.exe") {
-                paths.borrow_mut().vodka = Some(f);
+                paths.lock().unwrap().vodka = Some(f);
                 update();
             }
         }
@@ -238,7 +299,7 @@ fn install_page(ui: &SetupWindow) {
     let w = ui.as_weak();
     ui.on_primary(move || {
         let ui = w.unwrap();
-        let p = paths.borrow();
+        let p = paths.lock().unwrap();
         let (Some(game), Some(vodka)) = (&p.game, &p.vodka) else { return };
         let mut links = Vec::new();
         if ui.get_desk() { links.push(desktop_lnk()); }

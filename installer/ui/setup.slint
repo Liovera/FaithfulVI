@@ -39,6 +39,9 @@ export component SetupWindow inherits Window {
     in property <string> t-start;
     in-out property <bool> desk: true;
     in-out property <bool> start: true;
+    in property <string> t-wipe;      // set on the uninstall page only
+    in property <string> t-wipe-warn;
+    in-out property <bool> wipe: false;
     in property <string> msg-icon;    // Segoe Fluent Icons glyph
     in property <string> msg;
     in property <string> error;
@@ -97,6 +100,18 @@ export component SetupWindow inherits Window {
                 padding-left: 16px; padding-right: 16px; padding-top: 12px; padding-bottom: 12px; spacing: 14px;
                 Text { text: msg-icon; font-family: "Segoe Fluent Icons"; font-size: 20px; color: Palette.accent-background; vertical-alignment: top; }
                 Text { text: msg; wrap: word-wrap; color: Palette.foreground; horizontal-stretch: 1; }
+            }
+        }
+        if t-wipe != "": Card {
+            dark: dark;
+            VerticalLayout {
+                padding-left: 16px; padding-right: 16px; padding-top: 10px; padding-bottom: 12px; spacing: 4px;
+                CheckBox { text: t-wipe; checked <=> root.wipe; }
+                HorizontalLayout {
+                    spacing: 8px; padding-left: 28px;
+                    Text { text: "\u{E7BA}"; font-family: "Segoe Fluent Icons"; font-size: 14px; color: dark ? #fce100 : #9d5d00; vertical-alignment: top; }
+                    Text { text: t-wipe-warn; wrap: word-wrap; font-size: 12px; color: Palette.foreground.with-alpha(0.72); horizontal-stretch: 1; }
+                }
             }
         }
         if error != "": Rectangle {

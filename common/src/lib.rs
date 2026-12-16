@@ -63,7 +63,13 @@ mod tests {
             }
         }
         for (code, _) in super::LANGS {
-            for key in super::lang_file(code).keys() { assert!(en.contains_key(key), "{code}.lang: {key} is not in en.lang"); }
+            for (key, text) in super::lang_file(code) {
+                let Some(en_text) = en.get(key) else { panic!("{code}.lang: {key} is not in en.lang") };
+                // the code fills {file}, {place}...: a translation must keep every one
+                for slot in en_text.split('{').skip(1).filter_map(|s| s.split_once('}')).map(|(n, _)| format!("{{{n}}}")) {
+                    assert!(text.contains(&slot), "{code}.lang: {key} lacks {slot}");
+                }
+            }
         }
         assert_eq!(super::lang_file("tr").len(), en.len(), "tr.lang is incomplete");
     }
