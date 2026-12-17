@@ -55,7 +55,7 @@ mod tests {
     fn lang_keys() {
         let en = super::lang_file("en");
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-        for f in ["play/src/main.rs", "play/src/update.rs", "installer/src/main.rs"] {
+        for f in ["play/src/main.rs", "play/src/update.rs", "play/src/skin.rs", "installer/src/main.rs"] {
             let src = std::fs::read_to_string(root.join(f)).unwrap();
             let calls = src.match_indices("t(\"").filter(|(i, _)| !src[..*i].ends_with(|c: char| c.is_alphanumeric() || c == '_'));
             for key in calls.map(|(i, _)| src[i + 3..].split('"').next().unwrap()) {

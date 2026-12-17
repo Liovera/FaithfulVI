@@ -67,10 +67,7 @@ fn main() {
     cmd.current_dir(vodka.parent().unwrap_or(Path::new(".")));
     let skin_port = skin::prepare(&mut cmd);
     let launcher = match cmd.spawn() {
-        Ok(c) => {
-            if let Some(port) = skin_port { skin::spawn(port); }
-            c
-        }
+        Ok(c) => c,
         Err(e) => {
             common::message(&format!("{}\n{}\n\n{e}", t("play.vodka_open_failed"), vodka.display()), 0x10);
             return;
@@ -87,6 +84,13 @@ fn main() {
     let playing: Rc<RefCell<Option<Playing>>> = Rc::default();
     let settings_rc = Rc::new(RefCell::new(settings.clone()));
     setup_flyout(&flyout, &settings_rc, &shared, &playing);
+    // The launcher's FVI Settings tab changes settings just as the flyout's toggles do
+    if let Some(port) = skin_port {
+        let fw = flyout.as_weak();
+        skin::spawn(port, move |discord, tray| {
+            let _ = fw.upgrade_in_event_loop(move |f| { f.set_discord(discord); f.set_tray(tray); f.invoke_changed(); });
+        });
+    }
 
     let timer = slint::Timer::default();
     let mut next_scan = Instant::now();

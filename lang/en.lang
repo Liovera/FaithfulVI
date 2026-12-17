@@ -28,6 +28,9 @@ flyout.tray_caption = Keep the VODKA launcher in the tray until the game closes
 flyout.running = Running
 flyout.not_running = Not running
 
+# FVI Settings tab in the VODKA launcher (its toggles reuse the flyout texts)
+fvi.tab = FVI Settings
+
 # Update check
 update.ask = FaithfulVI {new} is out (you have {current}).\n\nInstall it now? Start the game again once it's installed.\nChoose No to skip this version.
 update.failed = The update couldn't be downloaded. The game starts with the current version.
