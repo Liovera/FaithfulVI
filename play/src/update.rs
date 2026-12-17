@@ -127,12 +127,19 @@ fn show<T: Send + 'static>(job: impl FnOnce(&Win) -> T + Send + 'static) -> Opti
 pub fn show_centered<C: ComponentHandle + 'static>(c: &C) {
     c.window().set_position(slint::PhysicalPosition::new(-10000, -10000));  // off screen until placed
     let _ = c.show();
-    // Slint makes the native window on the next event loop turn: style and center it then
-    let w = c.as_weak();
+    place_centered(c.as_weak(), 0);
+}
+
+/// Slint makes the native window on a later event loop turn (later still if the loop isn't running yet):
+/// retry until it exists, so the window never stays parked off screen
+fn place_centered<C: ComponentHandle + 'static>(w: slint::Weak<C>, tries: u32) {
     slint::Timer::single_shot(std::time::Duration::from_millis(30), move || {
         let Some(c) = w.upgrade() else { return };
-        let Some(h) = common::hwnd(c.window()) else { return };
-        common::backdrop(h, 1, true);  // we paint our own background
+        if !c.window().is_visible() { return }  // hidden meanwhile
+        let h = common::hwnd(c.window());
+        if h.is_none() && tries < 100 { return place_centered(w, tries + 1) }
+        // ~3 s and still no handle: center it anyway, unstyled, rather than leave it off screen
+        if let Some(h) = h { common::backdrop(h, 1, true); }  // we paint our own background
         let mut area: windows_sys::Win32::Foundation::RECT = unsafe { std::mem::zeroed() };
         unsafe { windows_sys::Win32::UI::WindowsAndMessaging::SystemParametersInfoW(windows_sys::Win32::UI::WindowsAndMessaging::SPI_GETWORKAREA, 0, &mut area as *mut _ as _, 0) };
         let size = c.window().size();
