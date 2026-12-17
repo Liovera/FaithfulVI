@@ -288,13 +288,21 @@ const LAUNCHER_TITLE: &str = "FaithfulVI Launcher";
 /// The launcher's MainWindowHandle is a Tao helper window, so find the real Tauri one (null if none).
 /// A window still titled "VODKA" gets our title and the header logo first; VODKA's files stay untouched.
 fn launcher_window() -> HWND {
-    static ICONS: std::sync::OnceLock<(isize, isize)> = std::sync::OnceLock::new();
     unsafe {
         let class = wide("Tauri Window");
         let h = FindWindowW(class.as_ptr(), wide("VODKA").as_ptr());
         if h.is_null() { return FindWindowW(class.as_ptr(), wide(LAUNCHER_TITLE).as_ptr()); }
         SetWindowTextW(h, wide(LAUNCHER_TITLE).as_ptr());
-        // Icons are session-wide, so the launcher can use ours; they live as long as we do (we outlive the launcher)
+        outline_icon(h);
+        h
+    }
+}
+
+/// Gives a window the header logo (icon resource 2) at both sizes: taskbar and Alt+Tab use the big one
+pub fn outline_icon(h: HWND) {
+    // Icons are session-wide, so the launcher can use ours; they live as long as we do (we outlive the launcher)
+    static ICONS: std::sync::OnceLock<(isize, isize)> = std::sync::OnceLock::new();
+    unsafe {
         let &(big, small) = ICONS.get_or_init(|| {
             let inst = windows_sys::Win32::System::LibraryLoader::GetModuleHandleW(std::ptr::null());
             let load = |cx, cy| LoadImageW(inst, 2 as _, IMAGE_ICON, GetSystemMetrics(cx), GetSystemMetrics(cy), 0) as isize;
@@ -304,7 +312,6 @@ fn launcher_window() -> HWND {
             SendMessageW(h, WM_SETICON, ICON_BIG as WPARAM, big);
             SendMessageW(h, WM_SETICON, ICON_SMALL as WPARAM, small);
         }
-        h
     }
 }
 

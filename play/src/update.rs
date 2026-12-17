@@ -112,6 +112,11 @@ fn show<T: Send + 'static>(job: impl FnOnce(&Win) -> T + Send + 'static) -> Opti
         r
     });
     show_centered(&ui);
+    // Slint sets only the small icon, so the taskbar would show the exe's: give it the outline logo at both sizes
+    let w = ui.as_weak();
+    slint::Timer::single_shot(std::time::Duration::from_millis(30), move || {
+        if let Some(h) = w.upgrade().and_then(|u| common::hwnd(u.window())) { crate::outline_icon(h as _) }
+    });
     let _ = slint::run_event_loop_until_quit();
     let _ = ui.hide();
     let r = worker.join().ok();
