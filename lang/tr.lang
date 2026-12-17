@@ -23,6 +23,8 @@ flyout.not_running = Çalışmıyor
 
 # VODKA başlatıcısındaki FVI Ayarları sekmesi
 fvi.tab = FVI Ayarları
+fvi.logo = Kontur logo
+fvi.logo_caption = Başlatıcıda, penceresinde ve açılış ekranında görünen logo
 
 # Güncelleme denetimi
 update.failed = Güncelleme indirilemedi. Oyun mevcut sürümle başlıyor.

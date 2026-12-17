@@ -94,7 +94,7 @@ pub fn old_settings_dir() -> PathBuf { appdata().join("Liovera GTA VI Launcher")
 fn settings_file() -> PathBuf { settings_dir().join("settings.json") }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Settings { pub discord: bool, pub tray_launcher: bool, pub vodka_launcher: String, /** the game was started through PlayGTAVI once: start it directly from now on */ pub played: bool }
+pub struct Settings { pub discord: bool, pub tray_launcher: bool, pub vodka_launcher: String, /** the game was started through PlayGTAVI once: start it directly from now on */ pub played: bool, /** the outline logo is DBK, not VI */ pub dbk_logo: bool }
 
 impl Settings {
     pub fn load() -> Settings {
@@ -106,11 +106,12 @@ impl Settings {
             tray_launcher: v["trayLauncher"].as_bool().unwrap_or(true),
             vodka_launcher: v["vodkaLauncher"].as_str().unwrap_or(DEFAULT_VODKA).to_string(),
             played: v["played"].as_bool().unwrap_or(false),
+            dbk_logo: v["logo"] == "DBK",
         }
     }
     pub fn save(&self) -> std::io::Result<()> {
         std::fs::create_dir_all(settings_dir())?;
-        let v = json!({ "discord": self.discord, "trayLauncher": self.tray_launcher, "vodkaLauncher": self.vodka_launcher, "played": self.played });
+        let v = json!({ "discord": self.discord, "trayLauncher": self.tray_launcher, "vodkaLauncher": self.vodka_launcher, "played": self.played, "logo": if self.dbk_logo { "DBK" } else { "VI" } });
         std::fs::write(settings_file(), serde_json::to_string_pretty(&v).unwrap())
     }
 }

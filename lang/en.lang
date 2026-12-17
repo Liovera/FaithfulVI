@@ -30,6 +30,8 @@ flyout.not_running = Not running
 
 # FVI Settings tab in the VODKA launcher (its toggles reuse the flyout texts)
 fvi.tab = FVI Settings
+fvi.logo = Outline logo
+fvi.logo_caption = The logo on the launcher, its window and the splash
 
 # Update check
 update.failed = The update couldn't be downloaded. The game starts with the current version.

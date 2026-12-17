@@ -45,7 +45,7 @@ FaithfulVI makes the game feel like a proper PC game: it opens VODKA for you, gi
   - **Left click:** settings flyout, at the bottom right like Windows' own flyouts.
   - **Right click:** show or hide VODKA, stop the game, exit the game and VODKA, settings.
 - **Settings flyout.** Discord activity on or off, and hide VODKA while playing. Changes apply instantly.
-- **FVI Settings tab.** The same settings, as a tab in VODKA's launcher. Its toggles reach PlayGTAVI over the same local DevTools port.
+- **FVI Settings tab.** The same settings, as a tab in VODKA's launcher, plus the outline logo: VI (default) or DBK. The logo choice also changes the launcher and updater window icons. Its toggles reach PlayGTAVI over the same local DevTools port.
 - **Automatic updates for FaithfulVI and VODKA.** When you start the game, FaithfulVI shows *Connecting to FaithfulVI Services* and checks two places: [VODKA's releases](https://github.com/skuza-oss/vodka/releases) and this repository's. A newer VODKA is downloaded and unpacked over your VODKA folder; if that folder is in Program Files, Windows asks for admin permission. A newer FaithfulVI installs itself, restarts and checks VODKA once more. The window's ✕ skips updating for that start.
 - **English and Turkish**, following your Windows display language. All text lives in [`lang`](lang): to add a language, copy `en.lang` to `<code>.lang`, translate it and rebuild.
 - **Clean install and uninstall.** It installs per user with no admin rights, and removes itself completely from *Apps & features* (listed as *Grand Theft Auto VI*).

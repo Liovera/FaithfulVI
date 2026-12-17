@@ -108,8 +108,8 @@ fn main() {
     // The launcher's FVI Settings tab changes settings just as the flyout's toggles do
     if let Some(port) = skin_port {
         let fw = flyout.as_weak();
-        skin::spawn(port, auto_play, move |discord, tray| {
-            let _ = fw.upgrade_in_event_loop(move |f| { f.set_discord(discord); f.set_tray(tray); f.invoke_changed(); });
+        skin::spawn(port, auto_play, move |discord, tray, dbk| {
+            let _ = fw.upgrade_in_event_loop(move |f| { f.set_discord(discord); f.set_tray(tray); f.set_dbk(dbk); f.invoke_changed(); });
         });
     }
 
@@ -240,6 +240,7 @@ fn main() {
 }
 
 fn setup_splash(s: &Splash, closed: &Rc<Cell<bool>>) {
+    s.set_dbk(Settings::load().dbk_logo);
     let w = s.as_weak();
     s.on_minimize(move || w.unwrap().window().set_minimized(true));
     let w = s.as_weak();
@@ -298,16 +299,17 @@ fn launcher_window() -> HWND {
     }
 }
 
-/// Gives a window the header logo (icon resource 2) at both sizes: taskbar and Alt+Tab use the big one
+/// Gives a window the header logo (icon resource 2, or 3 for DBK) at both sizes: taskbar and Alt+Tab use the big one
 pub fn outline_icon(h: HWND) {
     // Icons are session-wide, so the launcher can use ours; they live as long as we do (we outlive the launcher)
-    static ICONS: std::sync::OnceLock<(isize, isize)> = std::sync::OnceLock::new();
+    static ICONS: std::sync::OnceLock<[(isize, isize); 2]> = std::sync::OnceLock::new();
     unsafe {
-        let &(big, small) = ICONS.get_or_init(|| {
+        let icons = ICONS.get_or_init(|| {
             let inst = windows_sys::Win32::System::LibraryLoader::GetModuleHandleW(std::ptr::null());
-            let load = |cx, cy| LoadImageW(inst, 2 as _, IMAGE_ICON, GetSystemMetrics(cx), GetSystemMetrics(cy), 0) as isize;
-            (load(SM_CXICON, SM_CYICON), load(SM_CXSMICON, SM_CYSMICON))
+            let load = |id: usize, cx, cy| LoadImageW(inst, id as _, IMAGE_ICON, GetSystemMetrics(cx), GetSystemMetrics(cy), 0) as isize;
+            [2, 3].map(|id| (load(id, SM_CXICON, SM_CYICON), load(id, SM_CXSMICON, SM_CYSMICON)))
         });
+        let (big, small) = icons[Settings::load().dbk_logo as usize];
         if big != 0 {
             SendMessageW(h, WM_SETICON, ICON_BIG as WPARAM, big);
             SendMessageW(h, WM_SETICON, ICON_SMALL as WPARAM, small);
@@ -366,6 +368,7 @@ fn setup_flyout(f: &Flyout, settings: &Rc<RefCell<Settings>>, shared: &Arc<Mutex
     let s = settings.borrow();
     f.set_discord(s.discord);
     f.set_tray(s.tray_launcher);
+    f.set_dbk(s.dbk_logo);
 
     let (w, st, sh, pl) = (f.as_weak(), settings.clone(), shared.clone(), playing.clone());
     f.on_changed(move || {
@@ -373,7 +376,10 @@ fn setup_flyout(f: &Flyout, settings: &Rc<RefCell<Settings>>, shared: &Arc<Mutex
         let mut s = st.borrow_mut();
         s.discord = f.get_discord();
         s.tray_launcher = f.get_tray();
+        let relogo = s.dbk_logo != f.get_dbk();
+        s.dbk_logo = f.get_dbk();
         let _ = s.save();
+        if relogo { unsafe { let h = FindWindowW(wide("Tauri Window").as_ptr(), wide(LAUNCHER_TITLE).as_ptr()); if !h.is_null() { outline_icon(h); } } }
         sh.lock().unwrap().discord = s.discord;
         if !s.tray_launcher {
             // try_: the tray timer holds it mutably while a confirm box runs its own message loop

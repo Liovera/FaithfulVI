@@ -100,6 +100,7 @@ impl Win {
 fn show<T: Send + 'static>(job: impl FnOnce(&Win) -> T + Send + 'static) -> Option<T> {
     let ui = crate::Updater::new().unwrap();
     ui.set_text(t("update.connecting").into());
+    ui.set_dbk(common::Settings::load().dbk_logo);
     let cancel = Arc::new(AtomicBool::new(false));
     let c = cancel.clone();
     ui.on_close_clicked(move || { c.store(true, Ordering::Relaxed); let _ = slint::quit_event_loop(); });

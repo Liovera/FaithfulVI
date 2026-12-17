@@ -2,12 +2,13 @@
 
 // The outline VI logo with a shine sweeping top-left to bottom-right: 0.8 s every 2.5 s, first one 0.85 s in, easing in
 component ShineLogo inherits Image {
+    in property <bool> dbk;
     in property <color> base: #5e5e5e;
     property <float> u: (mod(animation-tick() / 1ms + 1650, 2500)) / 800;
     property <float> p: u < 1 ? -0.3 + 1.6 * u * u : 2;
     property <float> a: p - 0.15;
     property <float> b: p + 0.15;
-    source: @image-url("../../assets/vi_logo_outline.png");
+    source: dbk ? @image-url("../../assets/dbk_logo_outline.svg") : @image-url("../../assets/vi_logo_outline.png");
     colorize: @linear-gradient(127deg, base 0%, base a * 100%, #cfcfcf p * 100%, base b * 100%, base 100%);
 }
 
@@ -27,6 +28,7 @@ export component Splash inherits Window {
     callback maximize();
     callback close-clicked();
     callback drag();
+    in property <bool> dbk;
 
     title: "Grand Theft Auto VI";
     icon: @image-url("../../assets/vi_logo_128.png");
@@ -41,7 +43,8 @@ export component Splash inherits Window {
     }
     ShineLogo {
         base: #77787d;
-        source: @image-url("../../assets/vi_logo_outline_thin.png");  // thinner outline for the bigger logo
+        dbk: root.dbk;
+        source: root.dbk ? @image-url("../../assets/dbk_logo_outline_thin.svg") : @image-url("../../assets/vi_logo_outline_thin.png");  // thinner outline for the bigger logo
         height: 128px;
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
@@ -69,10 +72,11 @@ export component Updater inherits Window {
     in property <string> text;
     in property <bool> updating;   // the progress bar shows only while updating, not while connecting
     in property <float> progress;  // 0..1
+    in property <bool> dbk;
     callback close-clicked();
 
     title: "FaithfulVI Launcher";
-    icon: @image-url("../../assets/vi_logo_outline_256.png");  // the icon VODKA's launcher window gets (main.rs)
+    icon: dbk ? @image-url("../../assets/dbk_logo_outline_256.png") : @image-url("../../assets/vi_logo_outline_256.png");  // the icon VODKA's launcher window gets (main.rs)
     no-frame: true;
     width: 500px;
     height: 400px;
@@ -80,6 +84,7 @@ export component Updater inherits Window {
     default-font-family: "Segoe UI";
 
     ShineLogo {
+        dbk: root.dbk;
         x: (parent.width - self.width) / 2;
         y: 145px;
         height: 86px;

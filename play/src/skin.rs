@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use windows_sys::Win32::Networking::WinHttp::*;
 
 const LOGO: &[u8] = include_bytes!("../../assets/vi_logo_outline.png");
+const DBK: &[u8] = include_bytes!("../../assets/dbk_logo_outline.svg");
 
 /// Default (ember) theme turns pink, the Fluxer/Ko-fi cards go, and the VI logo, centered, replaces the wordmark.
 /// Selectors are VODKA's own markup (checked on 0.7.6); if VODKA renames them, the launcher just looks like stock VODKA.
@@ -21,7 +22,9 @@ const CSS: &str = ":root[data-theme=\"ember\"]{--accent:#ff1a9c;--accent-fg:#1a0
 .wordmark::before{content:\"\";align-self:stretch;height:64px;background:var(--fvi-logo) center/contain no-repeat;filter:drop-shadow(0 2px 6px rgba(0,0,0,.5))}\
 .fvi-ico{width:16px;height:16px;flex:none;background:var(--fvi-logo) center/contain no-repeat}\
 #fvi-pane{display:none}:root.fvi-on #fvi-pane{display:flex;flex-direction:column;gap:16px}\
-:root.fvi-on .canvas-inner>:not(#fvi-pane){display:none!important}";
+:root.fvi-on .canvas-inner>:not(#fvi-pane){display:none!important}\
+#fvi-pane select{font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:6px;padding:4px 8px}\
+#fvi-pane option{color:#000}";
 
 /// The FVI Settings tab. It has no data-tab, so VODKA's own tab code ignores it; while it's open, VODKA's content is hidden
 /// (not replaced) and any VODKA tab click brings it back. Rows reuse VODKA's .setting-row and .switch markup.
@@ -32,17 +35,19 @@ const row=(k,l,d)=>`<div class="setting-row"><div class="setting-info"><div clas
 const show=on=>{const b=document.getElementById('tab-FVI');document.documentElement.classList.toggle('fvi-on',on);
  if(b){b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1}
  if(on){for(const t of tabs()){t.setAttribute('aria-selected','false');t.tabIndex=-1}window.fviSettings?.('{}')}};
-window.fviShow=s=>{for(const i of document.querySelectorAll('[data-fvi]'))i.checked=!!s[i.dataset.fvi]};
+const pick=(k,l,d)=>`<div class="setting-row"><div class="setting-info"><div class="setting-label-row"><label class="setting-label" for="fvi-${k}">${esc(l)}</label></div><p class="setting-desc">${esc(d)}</p></div><div class="setting-control-cell"><select id="fvi-${k}" data-fvi="${k}"><option>VI</option><option>DBK</option></select></div></div>`;
+const val=i=>i.type==='checkbox'?i.checked:i.value==='DBK';
+window.fviShow=s=>{document.documentElement.classList.toggle('fvi-dbk',!!s.dbk);for(const i of document.querySelectorAll('[data-fvi]'))if(i.type==='checkbox')i.checked=!!s[i.dataset.fvi];else i.value=s[i.dataset.fvi]?'DBK':'VI'};
 const ensure=()=>{const nav=document.querySelector('.rail-nav'),c=document.querySelector('.canvas-inner');
  if(document.documentElement?.classList.contains('fvi-on'))for(const t of tabs())if(t.getAttribute('aria-selected')==='true')t.setAttribute('aria-selected','false');
  if(nav&&!document.getElementById('tab-FVI')){const b=document.createElement('button');b.type='button';b.className='nav-item';b.id='tab-FVI';b.title=D.tab;
   b.setAttribute('role','tab');b.setAttribute('aria-controls','fvi-pane');b.setAttribute('aria-selected','false');b.tabIndex=-1;
   b.innerHTML=`<span class="fvi-ico" aria-hidden="true"></span><span class="nav-label">${esc(D.tab)}</span>`;b.onclick=()=>show(true);nav.appendChild(b)}
  if(c&&!document.getElementById('fvi-pane')){const p=document.createElement('div');p.id='fvi-pane';p.setAttribute('role','tabpanel');p.setAttribute('aria-labelledby','tab-FVI');
-  p.innerHTML=`<header class="page-head"><h1 class="page-title">${esc(D.tab)}</h1></header><section class="card">${row('discord',D.discord,D.discord2)}${row('tray',D.tray,D.tray2)}</section><p class="setting-desc">FaithfulVI ${esc(D.version)}</p>`;
-  p.addEventListener('change',()=>{const s={};for(const i of p.querySelectorAll('[data-fvi]'))s[i.dataset.fvi]=i.checked;window.fviSettings?.(JSON.stringify(s))});c.appendChild(p)}};
+  p.innerHTML=`<header class="page-head"><h1 class="page-title">${esc(D.tab)}</h1></header><section class="card">${row('discord',D.discord,D.discord2)}${row('tray',D.tray,D.tray2)}${pick('dbk',D.logo,D.logo2)}</section><p class="setting-desc">FaithfulVI ${esc(D.version)}</p>`;
+  p.addEventListener('change',()=>{const s={};for(const i of p.querySelectorAll('[data-fvi]'))s[i.dataset.fvi]=val(i);document.documentElement.classList.toggle('fvi-dbk',s.dbk);window.fviSettings?.(JSON.stringify(s))});c.appendChild(p)}};
 document.addEventListener('click',e=>{if(e.target.closest?.('[data-tab],[data-jump-settings],[data-settings-tab]'))show(false)},true);
-new MutationObserver(ensure).observe(document,{childList:true,subtree:true,attributes:true,attributeFilter:['aria-selected']});ensure()})()"#;
+new MutationObserver(ensure).observe(document,{childList:true,subtree:true,attributes:true,attributeFilter:['aria-selected']});ensure();window.fviSettings?.('{}')})()"#;
 
 /// Opens the DevTools port on the launcher's WebView2 and returns it. Keeps Tauri's own default flags, which this variable replaces.
 pub fn prepare(cmd: &mut Command) -> Option<u16> {
@@ -52,8 +57,8 @@ pub fn prepare(cmd: &mut Command) -> Option<u16> {
 }
 
 /// Waits (in the background) for the launcher's page and puts the logo in; with `play`, then presses its Play button,
-/// so the game starts with exactly the settings picked in VODKA. FVI Settings tab toggles go to `on_change(discord, tray)`.
-pub fn spawn(port: u16, play: bool, on_change: impl Fn(bool, bool) + Send + 'static) {
+/// so the game starts with exactly the settings picked in VODKA. FVI Settings tab changes go to `on_change(discord, tray, dbk)`.
+pub fn spawn(port: u16, play: bool, on_change: impl Fn(bool, bool, bool) + Send + 'static) {
     std::thread::spawn(move || { let _ = apply(port, play, &on_change); });
 }
 
@@ -82,24 +87,26 @@ fn play(ws: &WebSocket) -> Option<()> {
     None
 }
 
-/// The script that adds our style once the page has a <head>
+/// The script that adds our style once the page has a <head>; the root's fvi-dbk class picks the DBK logo
 fn script() -> String {
     format!(
         "(()=>{{const add=()=>{{if(document.getElementById('faithfulvi-skin'))return;\
-const u=URL.createObjectURL(new Blob([new Uint8Array({bytes})],{{type:'image/png'}}));\
-const s=document.createElement('style');s.id='faithfulvi-skin';s.textContent=`:root{{--fvi-logo:url(${{u}})}}`+{css};document.head.appendChild(s)}};\
+const u=URL.createObjectURL(new Blob([new Uint8Array({bytes})],{{type:'image/png'}})),k=URL.createObjectURL(new Blob([{dbk}],{{type:'image/svg+xml'}}));\
+const s=document.createElement('style');s.id='faithfulvi-skin';s.textContent=`:root{{--fvi-logo:url(${{u}})}}:root.fvi-dbk{{--fvi-logo:url(${{k}})}}`+{css};document.head.appendChild(s)}};\
 document.head?add():document.addEventListener('DOMContentLoaded',add)}})();{tab}",
         bytes = serde_json::to_string(LOGO).unwrap(),
+        dbk = serde_json::to_string(std::str::from_utf8(DBK).unwrap()).unwrap(),
         css = serde_json::to_string(CSS).unwrap(),
         tab = TAB_JS.replace("__FVI__", &json!({
             "tab": t("fvi.tab"), "version": common::VERSION,
             "discord": t("flyout.discord"), "discord2": t("flyout.discord_caption"),
             "tray": t("flyout.tray"), "tray2": t("flyout.tray_caption"),
+            "logo": t("fvi.logo"), "logo2": t("fvi.logo_caption"),
         }).to_string())
     )
 }
 
-fn apply(port: u16, play: bool, on_change: &dyn Fn(bool, bool)) -> Option<()> {
+fn apply(port: u16, play: bool, on_change: &dyn Fn(bool, bool, bool)) -> Option<()> {
     // The launcher needs a few seconds to open its page; it never opens one if it handed over to a launcher already running
     let deadline = Instant::now() + Duration::from_secs(20);
     let path = loop {
@@ -125,16 +132,16 @@ fn apply(port: u16, play: bool, on_change: &dyn Fn(bool, bool)) -> Option<()> {
     ws.call(4, "Page.reload", json!({}))?;
     while ws.recv()?["method"] != "Page.loadEventFired" {}
     if play { let _ = self::play(&ws); }
-    // Stay attached while the launcher runs, for the FVI Settings tab: "{}" asks for the settings, {discord, tray} sets them
+    // Stay attached while the launcher runs, for the FVI Settings tab: "{}" asks for the settings, {discord, tray, dbk} sets them
     loop {
         let m = ws.recv()?;
         if m["method"] != "Runtime.bindingCalled" || m["params"]["name"] != "fviSettings" { continue; }
         let Ok(v) = serde_json::from_str::<Value>(m["params"]["payload"].as_str().unwrap_or("")) else { continue };
-        if let (Some(d), Some(tr)) = (v["discord"].as_bool(), v["tray"].as_bool()) {
-            on_change(d, tr);
+        if let (Some(d), Some(tr), Some(k)) = (v["discord"].as_bool(), v["tray"].as_bool(), v["dbk"].as_bool()) {
+            on_change(d, tr, k);
         } else {
             let s = Settings::load();
-            let expr = format!("window.fviShow({})", json!({ "discord": s.discord, "tray": s.tray_launcher }));
+            let expr = format!("window.fviShow({})", json!({ "discord": s.discord, "tray": s.tray_launcher, "dbk": s.dbk_logo }));
             ws.send(&json!({ "id": 0, "method": "Runtime.evaluate", "params": { "expression": expr } }).to_string())?;
         }
     }
@@ -220,7 +227,7 @@ mod tests {
     fn script_embeds_logo_and_style() {
         let s = super::script();
         assert!(s.starts_with("(()=>{") && s.contains("new Uint8Array([137,80,78,71") && s.contains(".wordmark>*"));
-        assert!(s.contains("const D={") && !s.contains("__FVI__") && s.contains("fviSettings"));
+        assert!(s.contains("const D={") && !s.contains("__FVI__") && s.contains("fviSettings") && s.contains("image/svg+xml"));
     }
 
     /// Needs a launcher started with the DevTools port: FVI_PORT=<port> cargo test -p PlayGTAVI -- --ignored skin
@@ -231,6 +238,6 @@ mod tests {
         let path = super::page_path(port).expect("page list");
         let ws = super::WebSocket::open(port, &path).expect("websocket");
         assert!(ws.call(1, "Runtime.evaluate", serde_json::json!({ "expression": "1+1" })).is_some(), "call");
-        assert!(super::apply(port, false, &|d, t| println!("discord {d} tray {t}")).is_some(), "apply");
+        assert!(super::apply(port, false, &|d, t, k| println!("discord {d} tray {t} dbk {k}")).is_some(), "apply");
     }
 }
