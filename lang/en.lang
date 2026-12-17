@@ -12,8 +12,8 @@ play.already_running = Grand Theft Auto VI is already running.
 play.vodka_open_failed = Could not open the VODKA launcher:
 
 # Tray menu
-tray.show_launcher = Show VODKA launcher
-tray.hide_launcher = Hide VODKA launcher
+tray.show_launcher = Show FaithfulVI Launcher
+tray.hide_launcher = Hide FaithfulVI Launcher
 tray.stop_game = Stop game
 tray.exit_all = Exit game and launcher
 tray.settings = FaithfulVI settings…

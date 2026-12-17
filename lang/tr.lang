@@ -5,8 +5,8 @@ play.already_running = Grand Theft Auto VI zaten çalışıyor.
 play.vodka_open_failed = VODKA başlatıcısı açılamadı:
 
 # Tepsi menüsü
-tray.show_launcher = VODKA başlatıcısını göster
-tray.hide_launcher = VODKA başlatıcısını gizle
+tray.show_launcher = FaithfulVI Launcher'ı göster
+tray.hide_launcher = FaithfulVI Launcher'ı gizle
 tray.stop_game = Oyunu durdur
 tray.exit_all = Oyundan ve başlatıcıdan çık
 tray.settings = FaithfulVI ayarları…
