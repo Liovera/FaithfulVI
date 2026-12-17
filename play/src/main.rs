@@ -124,6 +124,7 @@ fn main() {
     let mut early_tray = auto_play.then(pre_game_tray);
     timer.start(slint::TimerMode::Repeated, Duration::from_millis(200), move || {
         let mut p = playing.borrow_mut();
+        launcher_window();  // renames a fresh (or restarted) launcher window within a tick
         if p.is_some() { early_tray = None; }
         if let Some((_, ids)) = &early_tray {
             while let Ok(e) = TrayIconEvent::receiver().try_recv() {
@@ -282,8 +283,30 @@ unsafe extern "system" fn hide_launcher(_: HWINEVENTHOOK, _: u32, h: HWND, obj: 
     if String::from_utf16_lossy(&class[..n.max(0) as usize]) == "Tauri Window" { ShowWindowAsync(h, SW_HIDE); }
 }
 
-/// The launcher's MainWindowHandle is a Tao helper window, so find the real Tauri one (null if none)
-fn launcher_window() -> HWND { unsafe { FindWindowW(wide("Tauri Window").as_ptr(), wide("VODKA").as_ptr()) } }
+const LAUNCHER_TITLE: &str = "FaithfulVI Launcher";
+
+/// The launcher's MainWindowHandle is a Tao helper window, so find the real Tauri one (null if none).
+/// A window still titled "VODKA" gets our title and the header logo first; VODKA's files stay untouched.
+fn launcher_window() -> HWND {
+    static ICONS: std::sync::OnceLock<(isize, isize)> = std::sync::OnceLock::new();
+    unsafe {
+        let class = wide("Tauri Window");
+        let h = FindWindowW(class.as_ptr(), wide("VODKA").as_ptr());
+        if h.is_null() { return FindWindowW(class.as_ptr(), wide(LAUNCHER_TITLE).as_ptr()); }
+        SetWindowTextW(h, wide(LAUNCHER_TITLE).as_ptr());
+        // Icons are session-wide, so the launcher can use ours; they live as long as we do (we outlive the launcher)
+        let &(big, small) = ICONS.get_or_init(|| {
+            let inst = windows_sys::Win32::System::LibraryLoader::GetModuleHandleW(std::ptr::null());
+            let load = |cx, cy| LoadImageW(inst, 2 as _, IMAGE_ICON, GetSystemMetrics(cx), GetSystemMetrics(cy), 0) as isize;
+            (load(SM_CXICON, SM_CYICON), load(SM_CXSMICON, SM_CYSMICON))
+        });
+        if big != 0 {
+            SendMessageW(h, WM_SETICON, ICON_BIG as WPARAM, big);
+            SendMessageW(h, WM_SETICON, ICON_SMALL as WPARAM, small);
+        }
+        h
+    }
+}
 
 /// The tray icon before the game runs (auto play): Show launcher, Settings
 fn pre_game_tray() -> (TrayIcon, [tray_icon::menu::MenuId; 2]) {
