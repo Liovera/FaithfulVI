@@ -125,13 +125,14 @@ fn unzip(zip: &Path, dir: &Path) -> bool {
 /// Shows "Connecting to FaithfulVI Services" while it looks for newer releases. A newer VODKA is downloaded and unpacked
 /// over its folder; a newer FaithfulVI setup is downloaded ("Updating FaithfulVI Launcher..." with progress, for both) and
 /// started with /update, which installs silently into our folder and starts PlayGTAVI again.
+/// `self_update: false` (just updated) looks for VODKA only, so a release that reports an old version can't loop.
 /// True when PlayGTAVI should quit so the setup can replace it.
-pub fn offer(hold: std::time::Duration) -> bool {
+pub fn offer(hold: std::time::Duration, self_update: bool) -> bool {
     let Some(dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.to_path_buf())) else { return false };
     let vodka = PathBuf::from(common::Settings::load().vodka_launcher);
     let got = show(move |win| {
         let start = std::time::Instant::now();
-        // VODKA first: our own update restarts us with /updated, which looks for nothing
+        // VODKA first: our own update restarts us with /updated, which runs this again for VODKA only
         let theirs = vodka.parent().zip(file_version(&vodka)).and_then(|(d, v)| Some((d, latest(VODKA_REPO, &v, |n| n == VODKA_ZIP)?)));
         let vodka_ok = theirs.map(|(d, u)| download(&u, win).is_some_and(|zip| {
             let ok = !win.cancelled() && unzip(&zip, d);
@@ -139,7 +140,7 @@ pub fn offer(hold: std::time::Duration) -> bool {
             ok
         }));
         if win.cancelled() { return (vodka_ok, None); }
-        let Some(u) = latest(common::REPO, common::VERSION, |n| n.ends_with(".exe")) else {
+        let Some(u) = self_update.then(|| latest(common::REPO, common::VERSION, |n| n.ends_with(".exe"))).flatten() else {
             // Nothing done: keep "Connecting..." up for `hold` so it doesn't just flash (X still closes it at once)
             while vodka_ok.is_none() && start.elapsed() < hold && !win.cancelled() { std::thread::sleep(std::time::Duration::from_millis(50)); }
             return (vodka_ok, None);

@@ -69,11 +69,12 @@ fn main() {
         return;
     }
     // A newer release? Its setup replaces this exe, so quit for it
-    // /updated: the setup just restarted us after an update, so don't look again (no loop if a release reports an old version)
+    // /updated: the setup just restarted us after an update; check again, but not for our own (no loop if a release reports an old version)
     let settings = Settings::load();
     // Once the game has been started through us (with the settings picked in VODKA), we start it ourselves: no launcher
     let auto_play = settings.played;
-    if !std::env::args().any(|a| a.eq_ignore_ascii_case("/updated")) && update::offer(Duration::from_millis(if auto_play { 5000 } else { 2500 })) { return; }
+    let updated = std::env::args().any(|a| a.eq_ignore_ascii_case("/updated"));
+    if update::offer(Duration::from_millis(if auto_play { 5000 } else { 2500 }), !updated) { return; }
     // From Play until the game's window is up (auto play: from now on). Closing it by hand keeps it closed for that start.
     let splash = Splash::new().unwrap();
     let splash_closed: Rc<Cell<bool>> = Rc::default();
