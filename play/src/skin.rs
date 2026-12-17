@@ -51,9 +51,35 @@ pub fn prepare(cmd: &mut Command) -> Option<u16> {
     Some(port)
 }
 
-/// Waits (in the background) for the launcher's page, puts the logo in, and passes FVI Settings toggles to `on_change(discord, tray)`
-pub fn spawn(port: u16, on_change: impl Fn(bool, bool) + Send + 'static) {
-    std::thread::spawn(move || { let _ = apply(port, &on_change); });
+/// Waits (in the background) for the launcher's page and puts the logo in; with `play`, then presses its Play button,
+/// so the game starts with exactly the settings picked in VODKA. FVI Settings tab toggles go to `on_change(discord, tray)`.
+pub fn spawn(port: u16, play: bool, on_change: impl Fn(bool, bool) + Send + 'static) {
+    std::thread::spawn(move || { let _ = apply(port, play, &on_change); });
+}
+
+/// Clicks VODKA's Play (#topbar-launch, checked on 0.7.6) once the page has it enabled; true if clicked within 20 s
+const PLAY: &str = "new Promise(r=>{const t0=Date.now();const f=()=>{const b=document.getElementById('topbar-launch');\
+if(b&&!b.disabled){b.click();r(true)}else if(Date.now()-t0>20000)r(false);else setTimeout(f,200)};f()})";
+
+/// Presses Play until the game runs (3 tries). The launcher runs vodka.exe for its own checks as it opens, and
+/// refuses Play ("already in use") while one runs: so each try first waits for 2 s without any vodka.exe.
+fn play(ws: &WebSocket) -> Option<()> {
+    for id in 10..13 {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let mut quiet = Instant::now();
+        while quiet.elapsed() < Duration::from_secs(2) && Instant::now() < deadline {
+            if !crate::procs::find("vodka.exe").is_empty() { quiet = Instant::now(); }
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        let r = ws.call(id, "Runtime.evaluate", json!({ "expression": PLAY, "awaitPromise": true, "returnByValue": true }))?;
+        if r["result"]["result"]["value"] != true { return None; }
+        let started = Instant::now();
+        while started.elapsed() < Duration::from_secs(10) {
+            if crate::procs::find_game().is_some() { return Some(()); }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+    }
+    None
 }
 
 /// The script that adds our style once the page has a <head>
@@ -73,7 +99,7 @@ document.head?add():document.addEventListener('DOMContentLoaded',add)}})();{tab}
     )
 }
 
-fn apply(port: u16, on_change: &dyn Fn(bool, bool)) -> Option<()> {
+fn apply(port: u16, play: bool, on_change: &dyn Fn(bool, bool)) -> Option<()> {
     // The launcher needs a few seconds to open its page; it never opens one if it handed over to a launcher already running
     let deadline = Instant::now() + Duration::from_secs(20);
     let path = loop {
@@ -82,6 +108,13 @@ fn apply(port: u16, on_change: &dyn Fn(bool, bool)) -> Option<()> {
         std::thread::sleep(Duration::from_millis(250));
     };
     let ws = WebSocket::open(port, &path)?;
+    // Reloading while the launcher is still navigating to its page would cancel that and leave it blank: wait for it
+    let loaded = json!({ "expression": "location.href.startsWith('http')&&document.readyState==='complete'", "returnByValue": true });
+    for id in 100.. {
+        if ws.call(id, "Runtime.evaluate", loaded.clone())?["result"]["result"]["value"] == true { break; }
+        if Instant::now() > deadline + Duration::from_secs(20) { return None; }
+        std::thread::sleep(Duration::from_millis(250));
+    }
     // The launcher's CSP blocks images that aren't its own: bypass it, then reload so the new page loads without it
     ws.call(1, "Page.enable", json!({}))?;
     ws.call(2, "Page.setBypassCSP", json!({ "enabled": true }))?;
@@ -91,6 +124,7 @@ fn apply(port: u16, on_change: &dyn Fn(bool, bool)) -> Option<()> {
     ws.call(3, "Page.addScriptToEvaluateOnNewDocument", json!({ "source": script() }))?;
     ws.call(4, "Page.reload", json!({}))?;
     while ws.recv()?["method"] != "Page.loadEventFired" {}
+    if play { let _ = self::play(&ws); }
     // Stay attached while the launcher runs, for the FVI Settings tab: "{}" asks for the settings, {discord, tray} sets them
     loop {
         let m = ws.recv()?;
@@ -117,7 +151,8 @@ fn page_path(port: u16) -> Option<String> {
         body.extend_from_slice(&buf[..n as usize]);
     }
     let list: Value = serde_json::from_slice(&body).ok()?;
-    let url = list.as_array()?.iter().find(|p| p["type"] == "page")?["webSocketDebuggerUrl"].as_str()?;
+    // not the about:blank WebView2 shows first: reloading that would cancel the launcher loading its own page
+    let url = list.as_array()?.iter().find(|p| p["type"] == "page" && p["url"] != "about:blank")?["webSocketDebuggerUrl"].as_str()?;
     Some(url.split_once(&format!(":{port}"))?.1.to_string())
 }
 
@@ -196,6 +231,6 @@ mod tests {
         let path = super::page_path(port).expect("page list");
         let ws = super::WebSocket::open(port, &path).expect("websocket");
         assert!(ws.call(1, "Runtime.evaluate", serde_json::json!({ "expression": "1+1" })).is_some(), "call");
-        assert!(super::apply(port, &|d, t| println!("discord {d} tray {t}")).is_some(), "apply");
+        assert!(super::apply(port, false, &|d, t| println!("discord {d} tray {t}")).is_some(), "apply");
     }
 }

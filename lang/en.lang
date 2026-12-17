@@ -32,8 +32,10 @@ flyout.not_running = Not running
 fvi.tab = FVI Settings
 
 # Update check
-update.ask = FaithfulVI {new} is out (you have {current}).\n\nInstall it now? Start the game again once it's installed.\nChoose No to skip this version.
 update.failed = The update couldn't be downloaded. The game starts with the current version.
+update.install_failed = The update couldn't be installed. The game starts with the current version.
+update.connecting = Connecting to FaithfulVI Services
+update.updating = Updating FaithfulVI Launcher...
 
 # ---------- Setup ----------
 setup.title = FaithfulVI Setup

@@ -1,9 +1,12 @@
 //! Update check against this repo's GitHub releases (tags vX.Y.Z), over WinHTTP: no curl.exe or extra crates.
-use common::{t, wide, Settings};
+use common::{t, wide};
 use serde_json::Value;
+use slint::ComponentHandle;
 use std::ffi::c_void;
 use std::io::Write;
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use windows_sys::Win32::Networking::WinHttp::*;
 
 /// Closes a WinHTTP handle when dropped
@@ -47,7 +50,7 @@ fn version(tag: &str) -> Option<(u32, u32, u32)> {
     Some((p.next()??, p.next()??, p.next()??))
 }
 
-struct Update { version: String, url: String, file: String }
+struct Update { url: String, file: String, size: u64 }
 
 /// The newest release that is newer than us, if any (gives up after 4 s per step, e.g. offline)
 fn latest() -> Option<Update> {
@@ -62,9 +65,9 @@ fn latest() -> Option<Update> {
             let tag = r["tag_name"].as_str()?;
             let setup = r["assets"].as_array()?.iter().find(|a| a["name"].as_str().is_some_and(|n| n.ends_with(".exe")))?;
             Some((version(tag)?, Update {
-                version: tag.trim_start_matches('v').to_string(),
                 url: setup["browser_download_url"].as_str()?.to_string(),
                 file: setup["name"].as_str()?.to_string(),
+                size: setup["size"].as_u64().unwrap_or(0),
             }))
         })
         .filter(|(v, _)| Some(*v) > version(common::VERSION))
@@ -72,25 +75,108 @@ fn latest() -> Option<Update> {
         .map(|(_, u)| u)
 }
 
-/// Offers a newer release once per version; on yes downloads its setup and starts it.
-/// True when PlayGTAVI should quit so the setup can replace it.
-pub fn offer() -> bool {
-    let Some(u) = latest() else { return false };
-    let mut s = Settings::load();
-    if s.skip_update == u.version { return false; }
-    let ask = t("update.ask").replace("{new}", &u.version).replace("{current}", common::VERSION);
-    if common::message(&ask, 0x24 /* MB_YESNO | MB_ICONQUESTION */) != 6 /* IDYES */ {
-        s.skip_update = u.version;
-        let _ = s.save();
-        return false;
+
+/// Shows "Connecting to FaithfulVI Services" while it looks for a newer release. If there is one, downloads its setup
+/// ("Updating FaithfulVI Launcher..." with progress) and starts it with /update, which installs silently into our
+/// folder and starts PlayGTAVI again. True when PlayGTAVI should quit so the setup can replace it.
+pub fn offer(hold: std::time::Duration) -> bool {
+    let Some(dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.to_path_buf())) else { return false };
+    let got = show(move |win| {
+        let start = std::time::Instant::now();
+        let Some(u) = latest() else {
+            // No update: keep "Connecting..." up for `hold` so it doesn't just flash (X still closes it at once)
+            while start.elapsed() < hold && !win.cancelled() { std::thread::sleep(std::time::Duration::from_millis(50)); }
+            return None;
+        };
+        if win.cancelled() { return None; }
+        win.updating();
+        let path = std::env::temp_dir().join(&u.file);
+        // Streamed straight to disk; the file is closed before the setup starts
+        let ok = std::fs::File::create(&path).ok()
+            .and_then(|file| get(&u.url, "", 30_000, &mut Progress { file, done: 0, total: u.size, win })).is_some();
+        if !ok { let _ = std::fs::remove_file(&path); }  // don't leave a half-downloaded setup behind
+        Some(ok.then_some(path))
+    });
+    match got {
+        Some(Some(Some(path))) => {
+            if Command::new(&path).arg("/update").arg(&dir).spawn().is_ok() { return true; }
+            let _ = std::fs::remove_file(&path);
+            common::message(t("update.failed"), 0x30);
+        }
+        Some(Some(None)) => { common::message(t("update.failed"), 0x30); }
+        _ => {}  // no update, or the user closed the window
     }
-    let path = std::env::temp_dir().join(&u.file);
-    // Streamed straight to disk; the file is closed before the setup starts
-    let got = std::fs::File::create(&path).ok().and_then(|mut f| get(&u.url, "", 30_000, &mut f)).is_some();
-    if got && Command::new(&path).spawn().is_ok() { return true; }
-    let _ = std::fs::remove_file(&path);  // don't leave a half-downloaded setup behind
-    common::message(t("update.failed"), 0x30);
     false
+}
+
+/// PlayGTAVI.exe /update-ui: the window connecting for 1.5 s, then a pretend 4 s download, for checking it
+pub fn preview() {
+    show(|win| {
+        std::thread::sleep(std::time::Duration::from_millis(1500));
+        win.updating();
+        (0..=200).all(|i| { std::thread::sleep(std::time::Duration::from_millis(20)); win.progress(i as f32 / 200.0) })
+    });
+}
+
+/// The update window, as the worker thread sees it
+struct Win { w: slint::Weak<crate::Updater>, cancel: Arc<AtomicBool> }
+impl Win {
+    fn cancelled(&self) -> bool { self.cancel.load(Ordering::Relaxed) }
+    /// From "connecting" to "updating", with the progress bar
+    fn updating(&self) { let _ = self.w.upgrade_in_event_loop(|u| { u.set_text(t("update.updating").into()); u.set_updating(true); }); }
+    /// False once the user closed the window
+    fn progress(&self, f: f32) -> bool { let _ = self.w.upgrade_in_event_loop(move |u| u.set_progress(f)); !self.cancelled() }
+}
+
+/// Shows the update window while `job` runs on a thread. None when the user closed it, else the job's result.
+fn show<T: Send + 'static>(job: impl FnOnce(&Win) -> T + Send + 'static) -> Option<T> {
+    let ui = crate::Updater::new().unwrap();
+    ui.set_text(t("update.connecting").into());
+    let cancel = Arc::new(AtomicBool::new(false));
+    let c = cancel.clone();
+    ui.on_close_clicked(move || { c.store(true, Ordering::Relaxed); let _ = slint::quit_event_loop(); });
+    let c = cancel.clone();
+    ui.window().on_close_requested(move || { c.store(true, Ordering::Relaxed); let _ = slint::quit_event_loop(); slint::CloseRequestResponse::HideWindow });
+    let win = Win { w: ui.as_weak(), cancel: cancel.clone() };
+    let worker = std::thread::spawn(move || {
+        let r = job(&win);
+        let _ = slint::invoke_from_event_loop(|| { let _ = slint::quit_event_loop(); });
+        r
+    });
+    show_centered(&ui);
+    let _ = slint::run_event_loop_until_quit();
+    let _ = ui.hide();
+    let r = worker.join().ok();
+    if cancel.load(Ordering::Relaxed) { None } else { r }
+}
+
+/// Shows a frameless window centred on the work area, with Windows 11's rounded corners and border
+pub fn show_centered<C: ComponentHandle + 'static>(c: &C) {
+    c.window().set_position(slint::PhysicalPosition::new(-10000, -10000));  // off screen until placed
+    let _ = c.show();
+    // Slint makes the native window on the next event loop turn: style and center it then
+    let w = c.as_weak();
+    slint::Timer::single_shot(std::time::Duration::from_millis(30), move || {
+        let Some(c) = w.upgrade() else { return };
+        let Some(h) = common::hwnd(c.window()) else { return };
+        common::backdrop(h, 1, true);  // we paint our own background
+        let mut area: windows_sys::Win32::Foundation::RECT = unsafe { std::mem::zeroed() };
+        unsafe { windows_sys::Win32::UI::WindowsAndMessaging::SystemParametersInfoW(windows_sys::Win32::UI::WindowsAndMessaging::SPI_GETWORKAREA, 0, &mut area as *mut _ as _, 0) };
+        let size = c.window().size();
+        c.window().set_position(slint::PhysicalPosition::new((area.left + area.right - size.width as i32) / 2, (area.top + area.bottom - size.height as i32) / 2));
+    });
+}
+
+/// Counts what is written for the progress bar; fails the write (so the download stops) once cancelled
+struct Progress<'a> { file: std::fs::File, done: u64, total: u64, win: &'a Win }
+impl Write for Progress<'_> {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        self.file.write_all(b)?;
+        self.done += b.len() as u64;
+        let f = if self.total > 0 { self.done as f32 / self.total as f32 } else { 0.0 };
+        if self.win.progress(f) { Ok(b.len()) } else { Err(std::io::ErrorKind::Other.into()) }
+    }
+    fn flush(&mut self) -> std::io::Result<()> { self.file.flush() }
 }
 
 #[cfg(test)]

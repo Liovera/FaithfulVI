@@ -25,8 +25,10 @@ flyout.not_running = Çalışmıyor
 fvi.tab = FVI Ayarları
 
 # Güncelleme denetimi
-update.ask = FaithfulVI {new} çıktı (sizdeki: {current}).\n\nŞimdi yüklensin mi? Kurulum bitince oyunu yeniden başlatın.\nBu sürümü atlamak için Hayır'ı seçin.
 update.failed = Güncelleme indirilemedi. Oyun mevcut sürümle başlıyor.
+update.install_failed = Güncelleme yüklenemedi. Oyun mevcut sürümle başlıyor.
+update.connecting = FaithfulVI Hizmetlerine bağlanılıyor
+update.updating = FaithfulVI Başlatıcısı güncelleniyor...
 
 # ---------- Kurulum ----------
 setup.title = FaithfulVI Kurulumu

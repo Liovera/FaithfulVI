@@ -163,6 +163,21 @@ fn main() {
         }
         return;
     }
+    // /update <game folder>: PlayGTAVI's auto-update. Silent reinstall over the old files, then start it again.
+    if args.len() > 1 && args[0] == "/update" {
+        let dir = PathBuf::from(&args[1]);
+        let vodka = Settings::load().vodka_launcher;
+        // PlayGTAVI.exe quits right after starting us: retry until its exe is free to overwrite
+        let mut r = do_install(&dir, &vodka, &[], true);
+        for _ in 0..30 {
+            if r.is_ok() { break; }
+            std::thread::sleep(Duration::from_millis(500));
+            r = do_install(&dir, &vodka, &[], true);
+        }
+        if let Err(e) = r { common::message(&format!("{}\n\n{e}", t("update.install_failed")), 0x30); }
+        let _ = std::process::Command::new(dir.join("PlayGTAVI.exe")).arg("/updated").current_dir(&dir).spawn();
+        return;
+    }
     let ui = SetupWindow::new().unwrap();
     ui.set_dark(common::dark_mode());
     ui.set_window_title(t("setup.title").into());

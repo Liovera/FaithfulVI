@@ -1,0 +1,124 @@
+// The update window and the game-starting splash, laid out after Rockstar's launcher (measured from its screenshots).
+
+// The outline VI logo with a shine sweeping top-left to bottom-right: 0.8 s every 2.5 s, first one 0.85 s in, easing in
+component ShineLogo inherits Image {
+    in property <color> base: #5e5e5e;
+    property <float> u: (mod(animation-tick() / 1ms + 1650, 2500)) / 800;
+    property <float> p: u < 1 ? -0.3 + 1.6 * u * u : 2;
+    property <float> a: p - 0.15;
+    property <float> b: p + 0.15;
+    source: @image-url("../../assets/vi_logo_outline.png");
+    colorize: @linear-gradient(127deg, base 0%, base a * 100%, #cfcfcf p * 100%, base b * 100%, base 100%);
+}
+
+// A 30×30 caption button of the splash: glyph #8d8e92; on hover a black box (rose for close) with a light glyph
+component CaptionButton inherits TouchArea {
+    in property <bool> danger;
+    out property <color> glyph: self.has-hover ? (danger ? #d4bdd1 : #ffffff) : #8d8e92;  // white reads as the original #d7d7d7 on these thin strokes
+    width: 30px; height: 30px;
+    mouse-cursor: pointer;
+    Rectangle { border-radius: 4px; background: root.has-hover ? (danger ? #a0394c : #000000) : transparent; }
+    @children
+}
+
+// Shown from Play until the game's own window is up: 1246×600, the logo centred, minimize / maximize / close
+export component Splash inherits Window {
+    callback minimize();
+    callback maximize();
+    callback close-clicked();
+    callback drag();
+
+    title: "Grand Theft Auto VI";
+    icon: @image-url("../../assets/vi_logo_128.png");
+    no-frame: true;
+    preferred-width: 1246px;
+    preferred-height: 600px;
+    background: #121318;
+
+    TouchArea {
+        pointer-event(e) => { if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) { root.drag(); } }
+        double-clicked => { root.maximize(); }
+    }
+    ShineLogo {
+        base: #77787d;
+        source: @image-url("../../assets/vi_logo_outline_thin.png");  // thinner outline for the bigger logo
+        height: 128px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+    // Glyph centres at x = width - 98 / - 60 / - 21.5, y = 21 (38 px apart), as in the original
+    min := CaptionButton {
+        x: parent.width - 113px; y: 6px;
+        clicked => { root.minimize(); }
+        Image { source: @image-url("../../assets/caption_min.svg"); colorize: min.glyph; }
+    }
+    max := CaptionButton {
+        x: parent.width - 75px; y: 6px;
+        clicked => { root.maximize(); }
+        Image { source: @image-url("../../assets/caption_max.svg"); colorize: max.glyph; }
+    }
+    close := CaptionButton {
+        x: parent.width - 37px; y: 6px;
+        danger: true;
+        clicked => { root.close-clicked(); }
+        Image { source: @image-url("../../assets/caption_close.svg"); colorize: close.glyph; }
+    }
+}
+
+export component Updater inherits Window {
+    in property <string> text;
+    in property <bool> updating;   // the progress bar shows only while updating, not while connecting
+    in property <float> progress;  // 0..1
+    callback close-clicked();
+
+    title: "FaithfulVI";
+    icon: @image-url("../../assets/vi_logo_128.png");
+    no-frame: true;
+    width: 500px;
+    height: 400px;
+    background: #000000;
+    default-font-family: "Segoe UI";
+
+    ShineLogo {
+        x: (parent.width - self.width) / 2;
+        y: 145px;
+        height: 86px;
+    }
+
+    Text {
+        y: 259px;
+        width: parent.width;
+        horizontal-alignment: center;
+        text: root.text;
+        color: #ebebeb;
+        font-size: 14.75px;  // Segoe UI Bold, as Rockstar's Launcher.exe self-update (14.75 matches its GDI-hinted width)
+        font-weight: 700;
+    }
+
+    if updating: Rectangle {
+        x: 86px; y: 294px; width: 328px; height: 20px;
+        border-radius: 4px;
+        background: #1d1f2c;
+        Rectangle {
+            x: 2px; y: 2px; height: 16px;
+            width: (parent.width - 4px) * clamp(root.progress, 0, 1);
+            border-radius: 3px;
+            background: #ff1a9c;  // launcher pink (skin.rs)
+        }
+    }
+
+    close := TouchArea {
+        x: 472px; y: 4px; width: 25px; height: 25px;
+        mouse-cursor: pointer;
+        clicked => { root.close-clicked(); }
+        Rectangle { border-radius: 4px; background: close.has-hover ? #a0394c : transparent; }
+        Path {
+            x: 6px; y: 6px; width: 13px; height: 13px;
+            viewbox-width: 13; viewbox-height: 13;
+            commands: "M 1 1 L 12 12 M 12 1 L 1 12";
+            stroke-line-cap: square;
+            stroke: close.has-hover ? #d4bdd1 : #ffffff;
+            stroke-width: 2px;
+        }
+    }
+}
