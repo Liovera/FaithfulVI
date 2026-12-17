@@ -2,7 +2,7 @@
 //! The launcher is a Tauri (WebView2) app with its page built into the exe, so nothing is patched on disk:
 //! we start it with WebView2's DevTools port open and inject a style over that port. Any failure leaves the launcher as it is.
 //! It also adds an "FVI Settings" tab to the launcher's rail; its toggles come back to us through a DevTools binding.
-use crate::update::{h, H};
+use common::net::{h, H};
 use common::{t, wide, Settings};
 use serde_json::{json, Value};
 use std::net::TcpListener;

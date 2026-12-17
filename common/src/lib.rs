@@ -13,6 +13,8 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// GitHub repo the update check reads releases from
 pub const REPO: &str = "Liovera/FaithfulVI";
 
+pub mod net;
+
 // ---------- text: lang\<code>.lang, embedded by build.rs ----------
 
 include!(concat!(env!("OUT_DIR"), "/langs.rs"));

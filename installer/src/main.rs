@@ -258,8 +258,14 @@ fn install_page(ui: &SetupWindow) {
             let p = paths.lock().unwrap();
             let missing = |what: &str| t(if p.searching { "install.searching" } else { "install.not_found" }).replace("{file}", what);
             ui.set_game_dir(p.game.as_ref().map(|d| d.display().to_string()).unwrap_or_else(|| missing(GAME_EXE)).into());
-            ui.set_vodka(p.vodka.as_ref().map(|d| d.display().to_string()).unwrap_or_else(|| missing(VODKA_EXE)).into());
-            ui.set_primary_enabled(p.game.is_some() && p.vodka.is_some());
+            // No VODKA once the search is done: Install puts it in its default folder
+            let vodka = match &p.vodka {
+                Some(f) => f.display().to_string(),
+                None if p.searching => missing(VODKA_EXE),
+                None => t("install.vodka_will_install").replace("{dir}", &vodka_default_dir().display().to_string()),
+            };
+            ui.set_vodka(vodka.into());
+            ui.set_primary_enabled(p.game.is_some() && (p.vodka.is_some() || !p.searching));
         }
     };
     update();
@@ -315,22 +321,60 @@ fn install_page(ui: &SetupWindow) {
     ui.on_primary(move || {
         let ui = w.unwrap();
         let p = paths.lock().unwrap();
-        let (Some(game), Some(vodka)) = (&p.game, &p.vodka) else { return };
-        let mut links = Vec::new();
-        if ui.get_desk() { links.push(desktop_lnk()); }
-        if ui.get_start() { links.push(start_lnk()); }
-        if let Err(e) = do_install(game, &vodka.to_string_lossy(), &links, true) { ui.set_error(e.to_string().into()); return; }
-        ui.set_sub(t("install.done_sub").into());
-        let place = match (ui.get_desk(), ui.get_start()) {
-            (true, true) => t("install.place_both"),
-            (true, false) => t("install.place_desktop"),
-            _ => t("install.place_start"),
-        };
-        let msg = if links.is_empty() {
-            t("install.no_shortcuts").to_string()
-        } else { t("install.open_from").replace("{place}", place) };
-        finish(&ui, t("install.ready"), "\u{E73E}", &msg);
+        let Some(game) = p.game.clone() else { return };
+        if let Some(vodka) = &p.vodka { return install(&ui, &game, vodka); }
+        // No VODKA: download its latest release into its default folder first, off the UI thread
+        ui.set_primary_enabled(false);
+        ui.set_error("".into());
+        ui.set_sub(t("install.vodka_installing").into());
+        let (w, paths) = (ui.as_weak(), paths.clone());
+        std::thread::spawn(move || {
+            let ok = install_vodka();
+            let _ = slint::invoke_from_event_loop(move || {
+                let ui = w.unwrap();
+                ui.set_sub(t("install.sub").into());
+                ui.set_primary_enabled(true);
+                if !ok { ui.set_error(t("install.vodka_failed").into()); return; }
+                let vodka = vodka_default_dir().join(VODKA_EXE);
+                paths.lock().unwrap().vodka = Some(vodka.clone());
+                ui.set_vodka(vodka.display().to_string().into());
+                install(&ui, &game, &vodka);
+            });
+        });
     });
+}
+
+/// VODKA's default install folder, where the setup puts it when this PC has none
+fn vodka_default_dir() -> PathBuf { Path::new(DEFAULT_VODKA).parent().unwrap().to_path_buf() }
+
+/// Downloads VODKA's newest release zip and unpacks it into its default folder (UAC prompt for Program Files)
+fn install_vodka() -> bool {
+    use common::net::{get, latest, unzip, VODKA_REPO, VODKA_ZIP};
+    let Some(u) = latest(VODKA_REPO, "0.0.0", |n| n == VODKA_ZIP) else { return false };
+    let zip = std::env::temp_dir().join(&u.file);
+    let ok = std::fs::File::create(&zip).ok().and_then(|mut f| get(&u.url, "", 30_000, &mut f)).is_some()
+        && unzip(&zip, &vodka_default_dir())
+        && vodka_default_dir().join(VODKA_EXE).exists();
+    let _ = std::fs::remove_file(&zip);
+    ok
+}
+
+/// Installs FaithfulVI into `game` with the chosen shortcuts, then shows the done page (or the error)
+fn install(ui: &SetupWindow, game: &Path, vodka: &Path) {
+    let mut links = Vec::new();
+    if ui.get_desk() { links.push(desktop_lnk()); }
+    if ui.get_start() { links.push(start_lnk()); }
+    if let Err(e) = do_install(game, &vodka.to_string_lossy(), &links, true) { ui.set_error(e.to_string().into()); return; }
+    ui.set_sub(t("install.done_sub").into());
+    let place = match (ui.get_desk(), ui.get_start()) {
+        (true, true) => t("install.place_both"),
+        (true, false) => t("install.place_desktop"),
+        _ => t("install.place_start"),
+    };
+    let msg = if links.is_empty() {
+        t("install.no_shortcuts").to_string()
+    } else { t("install.open_from").replace("{place}", place) };
+    finish(ui, t("install.ready"), "\u{E73E}", &msg);
 }
 
 mod shell {
