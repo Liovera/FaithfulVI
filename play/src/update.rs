@@ -4,6 +4,7 @@ use serde_json::Value;
 use slint::ComponentHandle;
 use std::ffi::c_void;
 use std::io::Write;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -52,9 +53,13 @@ fn version(tag: &str) -> Option<(u32, u32, u32)> {
 
 struct Update { url: String, file: String, size: u64 }
 
-/// The newest release that is newer than us, if any (gives up after 4 s per step, e.g. offline)
-fn latest() -> Option<Update> {
-    let api = format!("https://api.github.com/repos/{}/releases?per_page=30", common::REPO);
+/// VODKA's GitHub repo and the release asset that holds its files (unpacked over its folder)
+const VODKA_REPO: &str = "skuza-oss/vodka";
+const VODKA_ZIP: &str = "vodka-win64.zip";
+
+/// The newest release of `repo` newer than `current` with an asset `pick` accepts, if any (gives up after 4 s per step, e.g. offline)
+fn latest(repo: &str, current: &str, pick: fn(&str) -> bool) -> Option<Update> {
+    let api = format!("https://api.github.com/repos/{repo}/releases?per_page=30");
     let mut body = Vec::new();
     get(&api, "Accept: application/vnd.github+json", 4000, &mut body)?;
     let list: Value = serde_json::from_slice(&body).ok()?;
@@ -63,49 +68,97 @@ fn latest() -> Option<Update> {
         .filter(|r| r["draft"] != true && r["prerelease"] != true)
         .filter_map(|r| {
             let tag = r["tag_name"].as_str()?;
-            let setup = r["assets"].as_array()?.iter().find(|a| a["name"].as_str().is_some_and(|n| n.ends_with(".exe")))?;
+            let asset = r["assets"].as_array()?.iter().find(|a| a["name"].as_str().is_some_and(pick))?;
             Some((version(tag)?, Update {
-                url: setup["browser_download_url"].as_str()?.to_string(),
-                file: setup["name"].as_str()?.to_string(),
-                size: setup["size"].as_u64().unwrap_or(0),
+                url: asset["browser_download_url"].as_str()?.to_string(),
+                file: asset["name"].as_str()?.to_string(),
+                size: asset["size"].as_u64().unwrap_or(0),
             }))
         })
-        .filter(|(v, _)| Some(*v) > version(common::VERSION))
+        .filter(|(v, _)| Some(*v) > version(current))
         .max_by_key(|(v, _)| *v)
         .map(|(_, u)| u)
 }
 
+/// "0.7.6" from an exe's version resource
+fn file_version(exe: &Path) -> Option<String> {
+    use windows_sys::Win32::Storage::FileSystem::*;
+    let p = wide(&exe.to_string_lossy());
+    unsafe {
+        let n = GetFileVersionInfoSizeW(p.as_ptr(), std::ptr::null_mut());
+        if n == 0 { return None; }
+        let mut buf = vec![0u8; n as usize];
+        if GetFileVersionInfoW(p.as_ptr(), 0, n, buf.as_mut_ptr() as _) == 0 { return None; }
+        let (mut info, mut len) = (std::ptr::null_mut::<c_void>(), 0u32);
+        if VerQueryValueW(buf.as_ptr() as _, wide("\\").as_ptr(), &mut info, &mut len) == 0 || len == 0 { return None; }
+        let f = &*(info as *const VS_FIXEDFILEINFO);
+        Some(format!("{}.{}.{}", f.dwFileVersionMS >> 16, f.dwFileVersionMS & 0xffff, f.dwFileVersionLS >> 16))
+    }
+}
 
-/// Shows "Connecting to FaithfulVI Services" while it looks for a newer release. If there is one, downloads its setup
-/// ("Updating FaithfulVI Launcher..." with progress) and starts it with /update, which installs silently into our
-/// folder and starts PlayGTAVI again. True when PlayGTAVI should quit so the setup can replace it.
+/// Downloads `u` to the temp folder with the progress bar. None (and nothing left behind) on failure or cancel.
+fn download(u: &Update, win: &Win) -> Option<PathBuf> {
+    win.updating();
+    let path = std::env::temp_dir().join(&u.file);
+    // Streamed straight to disk; the file is closed before it's used
+    let ok = std::fs::File::create(&path).ok()
+        .and_then(|file| get(&u.url, "", 30_000, &mut Progress { file, done: 0, total: u.size, win })).is_some();
+    if !ok { let _ = std::fs::remove_file(&path); }  // don't leave a half-downloaded file behind
+    ok.then_some(path)
+}
+
+/// Unpacks a zip over `dir` with Windows' own tar.exe; again with a UAC prompt if the folder needs admin (Program Files)
+fn unzip(zip: &Path, dir: &Path) -> bool {
+    use std::os::windows::process::CommandExt;
+    const NO_WINDOW: u32 = 0x0800_0000;
+    let tar = PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into())).join(r"System32\tar.exe");
+    let run = |c: &mut Command| c.creation_flags(NO_WINDOW).status().is_ok_and(|s| s.success());
+    if run(Command::new(&tar).arg("-xf").arg(zip).arg("-C").arg(dir)) { return true; }
+    let q = |p: &Path| p.to_string_lossy().replace('\'', "''");  // inside a PowerShell '...' string
+    let ps = format!(
+        "$p = Start-Process -FilePath '{}' -ArgumentList '-xf','\"{}\"','-C','\"{}\"' -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode",
+        q(&tar), q(zip), q(dir)
+    );
+    run(Command::new("powershell").args(["-NoProfile", "-NonInteractive", "-Command", &ps]))
+}
+
+/// Shows "Connecting to FaithfulVI Services" while it looks for newer releases. A newer VODKA is downloaded and unpacked
+/// over its folder; a newer FaithfulVI setup is downloaded ("Updating FaithfulVI Launcher..." with progress, for both) and
+/// started with /update, which installs silently into our folder and starts PlayGTAVI again.
+/// True when PlayGTAVI should quit so the setup can replace it.
 pub fn offer(hold: std::time::Duration) -> bool {
     let Some(dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.to_path_buf())) else { return false };
+    let vodka = PathBuf::from(common::Settings::load().vodka_launcher);
     let got = show(move |win| {
         let start = std::time::Instant::now();
-        let Some(u) = latest() else {
-            // No update: keep "Connecting..." up for `hold` so it doesn't just flash (X still closes it at once)
-            while start.elapsed() < hold && !win.cancelled() { std::thread::sleep(std::time::Duration::from_millis(50)); }
-            return None;
+        // VODKA first: our own update restarts us with /updated, which looks for nothing
+        let theirs = vodka.parent().zip(file_version(&vodka)).and_then(|(d, v)| Some((d, latest(VODKA_REPO, &v, |n| n == VODKA_ZIP)?)));
+        let vodka_ok = theirs.map(|(d, u)| download(&u, win).is_some_and(|zip| {
+            let ok = !win.cancelled() && unzip(&zip, d);
+            let _ = std::fs::remove_file(&zip);
+            ok
+        }));
+        if win.cancelled() { return (vodka_ok, None); }
+        let Some(u) = latest(common::REPO, common::VERSION, |n| n.ends_with(".exe")) else {
+            // Nothing done: keep "Connecting..." up for `hold` so it doesn't just flash (X still closes it at once)
+            while vodka_ok.is_none() && start.elapsed() < hold && !win.cancelled() { std::thread::sleep(std::time::Duration::from_millis(50)); }
+            return (vodka_ok, None);
         };
-        if win.cancelled() { return None; }
-        win.updating();
-        let path = std::env::temp_dir().join(&u.file);
-        // Streamed straight to disk; the file is closed before the setup starts
-        let ok = std::fs::File::create(&path).ok()
-            .and_then(|file| get(&u.url, "", 30_000, &mut Progress { file, done: 0, total: u.size, win })).is_some();
-        if !ok { let _ = std::fs::remove_file(&path); }  // don't leave a half-downloaded setup behind
-        Some(ok.then_some(path))
+        if win.cancelled() { return (vodka_ok, None); }
+        (vodka_ok, Some(download(&u, win)))
     });
-    match got {
-        Some(Some(Some(path))) => {
+    let Some((vodka_ok, ours)) = got else { return false };  // the user closed the window
+    let mut failed = vodka_ok == Some(false);
+    match ours {
+        Some(Some(path)) => {
             if Command::new(&path).arg("/update").arg(&dir).spawn().is_ok() { return true; }
             let _ = std::fs::remove_file(&path);
-            common::message(t("update.failed"), 0x30);
+            failed = true;
         }
-        Some(Some(None)) => { common::message(t("update.failed"), 0x30); }
-        _ => {}  // no update, or the user closed the window
+        Some(None) => failed = true,
+        None => {}  // no update of ours
     }
+    if failed { common::message(t("update.failed"), 0x30); }
     false
 }
 
