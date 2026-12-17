@@ -36,6 +36,8 @@ FaithfulVI makes the game feel like a proper PC game: it opens VODKA for you, gi
 ## Features
 
 - **One shortcut to play.** A *Grand Theft Auto VI* shortcut on the desktop and in the Start menu opens VODKA. If the game is already running, it tells you instead of opening a second copy.
+- **Auto-play.** After your first game, the shortcut starts the game directly with the settings you picked in VODKA. VODKA runs hidden in the tray, and you can open it from there any time.
+- **Splash screen.** The shining VI logo shows from Play until the game's window opens.
 - **Real window title and logo.** A small VODKA mod keeps the game window titled *Grand Theft Auto VI* with the VI logo, instead of VODKA's frame-rate text, without flicker. It's loaded through VODKA's own `mods` folder, so it doesn't touch VODKA's code or the game executable.
 - **VI-styled launcher.** When PlayGTAVI opens VODKA, the launcher shows the outlined VI logo in place of its wordmark, uses a pink accent on its default theme, and hides its community and donation links. This is styled at runtime through WebView2's DevTools port, so VODKA's files stay as they are. While the launcher is open, that port listens on this PC only.
 - **Discord Rich Presence.** While the game runs, your Discord profile shows *Grand Theft Auto VI* through the game's official Discord app, with its cover art and your play time. You can switch it off at any time.
@@ -44,7 +46,7 @@ FaithfulVI makes the game feel like a proper PC game: it opens VODKA for you, gi
   - **Right click:** show or hide VODKA, stop the game, exit the game and VODKA, settings.
 - **Settings flyout.** Discord activity on or off, and hide VODKA while playing. Changes apply instantly.
 - **FVI Settings tab.** The same settings, as a tab in VODKA's launcher. Its toggles reach PlayGTAVI over the same local DevTools port.
-- **Updates.** When you start the game, FaithfulVI checks this repository for a newer release and offers to install it. Choosing No skips that version.
+- **Automatic updates for FaithfulVI and VODKA.** When you start the game, FaithfulVI shows *Connecting to FaithfulVI Services* and checks two places: [VODKA's releases](https://github.com/skuza-oss/vodka/releases) and this repository's. A newer VODKA is downloaded and unpacked over your VODKA folder; if that folder is in Program Files, Windows asks for admin permission. A newer FaithfulVI installs itself and restarts. The window's ✕ skips updating for that start.
 - **English and Turkish**, following your Windows display language. All text lives in [`lang`](lang): to add a language, copy `en.lang` to `<code>.lang`, translate it and rebuild.
 - **Clean install and uninstall.** It installs per user with no admin rights, and removes itself completely from *Apps & features* (listed as *Grand Theft Auto VI*).
 
@@ -65,7 +67,7 @@ In *Settings → Apps → Installed apps*, select **Grand Theft Auto VI** and ch
 
 | Part | What it does |
 |---|---|
-| `PlayGTAVI.exe` | Starts VODKA, watches for the game, and runs the tray icon, the settings flyout, Discord presence and the update check. |
+| `PlayGTAVI.exe` | Starts VODKA, watches for the game, and runs the tray icon, the settings flyout, Discord presence and the updates (its own, and VODKA's from its `vodka-win64.zip` release). |
 | `faithfulvi_title.dll` | A VODKA mod. It subclasses the game window inside VODKA so title changes become *Grand Theft Auto VI*, and sets the logo. VODKA 0.7.0+ loads mods only from the `mods` folder beside `vodka.exe`, so PlayGTAVI keeps a copy there. If you disable it on VODKA's *Mods* page, it stays disabled. |
 | `FaithfulVI Setup.exe` | Installs the above into the game folder, creates the shortcuts and registers the uninstaller. |
 
