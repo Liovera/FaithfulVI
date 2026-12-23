@@ -354,10 +354,11 @@ fn vodka_default_dir() -> PathBuf { Path::new(DEFAULT_VODKA).parent().unwrap().t
 
 /// Downloads VODKA's newest release zip and unpacks it into its default folder (UAC prompt for Program Files)
 fn install_vodka() -> bool {
-    use common::net::{get, latest, unzip, VODKA_REPO, VODKA_ZIP};
-    let Some(u) = latest(VODKA_REPO, "0.0.0", |n| n == VODKA_ZIP) else { return false };
+    use common::net::{get, intact, latest_vodka, unzip};
+    let Some(u) = latest_vodka("0.0.0") else { return false };
     let zip = std::env::temp_dir().join(&u.file);
     let ok = std::fs::File::create(&zip).ok().and_then(|mut f| get(&u.url, "", 30_000, &mut f)).is_some()
+        && intact(&u, &zip)
         && unzip(&zip, &vodka_default_dir())
         && vodka_default_dir().join(VODKA_EXE).exists();
     let _ = std::fs::remove_file(&zip);

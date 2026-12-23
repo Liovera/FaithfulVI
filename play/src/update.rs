@@ -1,5 +1,5 @@
 //! Update check against this repo's GitHub releases (tags vX.Y.Z), and VODKA's: the window and its progress bar.
-use common::net::{get, latest, unzip, Update, VODKA_REPO, VODKA_ZIP};
+use common::net::{get, intact, latest, latest_vodka, unzip, Update};
 use common::{t, wide};
 use slint::ComponentHandle;
 use std::ffi::c_void;
@@ -50,14 +50,14 @@ pub fn offer(hold: std::time::Duration, self_update: bool) -> bool {
     let got = show(move |win| {
         let start = std::time::Instant::now();
         // VODKA first: our own update restarts us with /updated, which runs this again for VODKA only
-        let theirs = vodka.parent().zip(file_version(&vodka)).and_then(|(d, v)| Some((d, latest(VODKA_REPO, &v, |n| n == VODKA_ZIP)?)));
+        let theirs = vodka.parent().zip(file_version(&vodka)).and_then(|(d, v)| Some((d, latest_vodka(&v)?)));
         let vodka_ok = theirs.map(|(d, u)| download(&u, win).is_some_and(|zip| {
-            let ok = !win.cancelled() && unzip(&zip, d);
+            let ok = !win.cancelled() && intact(&u, &zip) && unzip(&zip, d);
             let _ = std::fs::remove_file(&zip);
             ok
         }));
         if win.cancelled() { return (vodka_ok, None); }
-        let Some(u) = self_update.then(|| latest(common::REPO, common::VERSION, |n| n.ends_with(".exe"))).flatten() else {
+        let Some(u) = self_update.then(|| latest(&format!("https://api.github.com/repos/{}", common::REPO), common::VERSION, |n| n.ends_with(".exe"))).flatten() else {
             // Nothing done: keep "Connecting..." up for `hold` so it doesn't just flash (X still closes it at once)
             while vodka_ok.is_none() && start.elapsed() < hold && !win.cancelled() { std::thread::sleep(std::time::Duration::from_millis(50)); }
             return (vodka_ok, None);

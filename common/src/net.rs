@@ -1,4 +1,4 @@
-//! GitHub releases over WinHTTP (no curl.exe or extra crates), and unpacking their zips: for PlayGTAVI's updates and the setup's VODKA install.
+//! GitHub (and Gitea) releases over WinHTTP (no curl.exe or extra crates), and unpacking their zips: for PlayGTAVI's updates and the setup's VODKA install.
 use crate::wide;
 use serde_json::Value;
 use std::ffi::c_void;
@@ -7,9 +7,12 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use windows_sys::Win32::Networking::WinHttp::*;
 
-/// VODKA's GitHub repo and the release asset that holds its files (unpacked into its folder)
-pub const VODKA_REPO: &str = "skuza-oss/vodka";
-pub const VODKA_ZIP: &str = "vodka-win64.zip";
+/// Where VODKA's releases are: GTA Hub, the only place its own updater uses since 0.9.2 (a Gitea, whose API answers like
+/// GitHub's), then GitHub, blocked as of December 2026 (HTTP 451)
+const VODKA_APIS: [&str; 2] = ["https://git.gtahub.st/api/v1/repos/skuza/vodka", "https://api.github.com/repos/skuza-oss/vodka"];
+/// The release asset that holds VODKA's files (unpacked into its folder), and the one with the assets' SHA-256
+const VODKA_ZIP: &str = "vodka-win64.zip";
+const SUMS: &str = "SHA256SUMS.txt";
 
 /// Closes a WinHTTP handle when dropped
 pub struct H(pub *mut c_void);
@@ -52,25 +55,52 @@ pub fn version(tag: &str) -> Option<(u32, u32, u32)> {
     Some((p.next()??, p.next()??, p.next()??))
 }
 
-pub struct Update { pub url: String, pub file: String, pub size: u64 }
+pub struct Update { pub url: String, pub file: String, pub size: u64, /** its release's SHA256SUMS.txt */ sums: Option<String> }
 
-/// The newest release of `repo` newer than `current` with an asset `pick` accepts, if any (gives up after 4 s per step, e.g. offline).
+/// The newest VODKA newer than `current` ("0.0.0" takes any), from the first place that has one. Check its zip with `intact`.
+pub fn latest_vodka(current: &str) -> Option<Update> {
+    VODKA_APIS.iter().find_map(|api| latest(api, current, |n| n == VODKA_ZIP))
+}
+
+/// Whether the downloaded file is the one its release's SHA256SUMS.txt names; false without one
+pub fn intact(u: &Update, file: &Path) -> bool {
+    let mut sums = Vec::new();
+    let Some(()) = u.sums.as_ref().and_then(|url| get(url, "", 10_000, &mut sums)) else { return false };
+    std::fs::read(file).is_ok_and(|data| listed(&String::from_utf8_lossy(&sums), &u.file, &sha256(&data)))
+}
+
+/// Whether a sha256sum list ("<hash>  <name>" lines, "*" before the name for binary) has `file` with `hash`
+fn listed(sums: &str, file: &str, hash: &str) -> bool {
+    sums.lines().filter_map(|l| l.split_once(' ')).any(|(h, n)| n.trim().trim_start_matches('*') == file && h.eq_ignore_ascii_case(hash))
+}
+
+fn sha256(data: &[u8]) -> String {
+    use windows_sys::Win32::Security::Cryptography::{BCryptHash, BCRYPT_SHA256_ALG_HANDLE};
+    let mut out = [0u8; 32];
+    let status = unsafe { BCryptHash(BCRYPT_SHA256_ALG_HANDLE, std::ptr::null(), 0, data.as_ptr(), data.len() as u32, out.as_mut_ptr(), 32) };
+    if status != 0 { return String::new(); }  // matches no hash
+    out.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// The newest release of the repo at `api` (https://api.github.com/repos/...) newer than `current` with an asset `pick` accepts, if any (gives up after 4 s per step, e.g. offline).
 /// `current` "0.0.0" takes any release.
-pub fn latest(repo: &str, current: &str, pick: fn(&str) -> bool) -> Option<Update> {
-    let api = format!("https://api.github.com/repos/{repo}/releases?per_page=30");
+pub fn latest(api: &str, current: &str, pick: fn(&str) -> bool) -> Option<Update> {
     let mut body = Vec::new();
-    get(&api, "Accept: application/vnd.github+json", 4000, &mut body)?;
+    // per_page is GitHub's, limit Gitea's: all of its list, with the notes, takes too long on a slow connection
+    get(&format!("{api}/releases?per_page=30&limit=10"), "Accept: application/json", 4000, &mut body)?;
     let list: Value = serde_json::from_slice(&body).ok()?;
     list.as_array()?
         .iter()
         .filter(|r| r["draft"] != true && r["prerelease"] != true)
         .filter_map(|r| {
             let tag = r["tag_name"].as_str()?;
-            let asset = r["assets"].as_array()?.iter().find(|a| a["name"].as_str().is_some_and(pick))?;
+            let asset = |pick: &dyn Fn(&str) -> bool| r["assets"].as_array()?.iter().find(|a| a["name"].as_str().is_some_and(pick));
+            let (sums, asset) = (asset(&|n| n == SUMS), asset(&pick)?);
             Some((version(tag)?, Update {
                 url: asset["browser_download_url"].as_str()?.to_string(),
                 file: asset["name"].as_str()?.to_string(),
                 size: asset["size"].as_u64().unwrap_or(0),
+                sums: sums.and_then(|a| Some(a["browser_download_url"].as_str()?.to_string())),
             }))
         })
         .filter(|(v, _)| Some(*v) > version(current))
@@ -102,6 +132,31 @@ mod tests {
         assert_eq!(super::version("v2.x"), None);
         assert!(super::version("v2.0.10") > super::version("v2.0.9"));
         assert!(super::version("v0.0.1") > super::version("0.0.0"));
+    }
+
+    #[test]
+    fn sums() {
+        let abc = super::sha256(b"abc");
+        assert_eq!(abc, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        let list = format!("{abc}  vodka-win64.zip\r\n{} *VODKA-Setup.exe\n", "0".repeat(64));
+        assert!(super::listed(&list, "vodka-win64.zip", &abc));
+        assert!(!super::listed(&list, "VODKA-Setup.exe", &abc) && !super::listed(&list, "win64.zip", &abc) && !super::listed("", "vodka-win64.zip", ""));
+    }
+
+    /// Hits the network, for some 30 MB: VODKA's newest zip arrives whole, and a changed one is refused
+    #[test]
+    #[ignore]
+    fn fetches_vodka() {
+        let u = super::latest_vodka("0.9.1").expect("a VODKA after 0.9.1");
+        assert!(super::latest_vodka("999.0.0").is_none());
+        let zip = std::env::temp_dir().join("fvi-test-vodka.zip");
+        let got = super::get(&u.url, "", 30_000, &mut std::fs::File::create(&zip).unwrap()).is_some();
+        let (size, whole) = (std::fs::metadata(&zip).unwrap().len(), super::intact(&u, &zip));
+        std::fs::OpenOptions::new().append(true).open(&zip).and_then(|mut f| std::io::Write::write_all(&mut f, b"x")).unwrap();
+        let changed = super::intact(&u, &zip);
+        let _ = std::fs::remove_file(&zip);
+        println!("{} {size}", u.url);
+        assert!(got && whole && size == u.size && !changed);
     }
 
     /// Hits the network: cargo test -p common -- --ignored
