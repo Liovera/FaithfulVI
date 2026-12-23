@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "PlayGTAVI"
-version = "2.2.0"
+version = "2.3.0"
 dependencies = [
  "common",
  "raw-window-handle",
@@ -867,7 +867,7 @@ dependencies = [
 
 [[package]]
 name = "common"
-version = "2.2.0"
+version = "2.3.0"
 dependencies = [
  "raw-window-handle",
  "serde_json",
@@ -1280,7 +1280,7 @@ dependencies = [
 
 [[package]]
 name = "faithfulvi_title"
-version = "2.2.0"
+version = "2.3.0"
 dependencies = [
  "windows-sys 0.59.0",
  "winresource",
@@ -2603,7 +2603,7 @@ checksum = "36eee07d8e02bd95bf52b2e642cf13d33701b94c6e4b04fbf1d1fb07e9cb19e7"
 
 [[package]]
 name = "installer"
-version = "2.2.0"
+version = "2.3.0"
 dependencies = [
  "common",
  "rfd",
