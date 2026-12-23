@@ -31,7 +31,8 @@ fn download(u: &Update, win: &Win) -> Option<PathBuf> {
     let path = std::env::temp_dir().join(&u.file);
     // Streamed straight to disk; the file is closed before it's used
     let ok = std::fs::File::create(&path).ok()
-        .and_then(|file| get(&u.url, "", 30_000, &mut Progress { file, done: 0, total: u.size, win })).is_some();
+        .and_then(|file| get(&u.url, "", 30_000, &mut Progress { file, done: 0, total: u.size, win })).is_some()
+        && std::fs::metadata(&path).is_ok_and(|m| u.size == 0 || m.len() == u.size);  // a cut-off download must not be run
     if !ok { let _ = std::fs::remove_file(&path); }  // don't leave a half-downloaded file behind
     ok.then_some(path)
 }
@@ -43,6 +44,8 @@ fn download(u: &Update, win: &Win) -> Option<PathBuf> {
 /// True when PlayGTAVI should quit so the setup can replace it.
 pub fn offer(hold: std::time::Duration, self_update: bool) -> bool {
     let Some(dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.to_path_buf())) else { return false };
+    // The setup that installed this version, left in the temp folder by our last update
+    let _ = std::fs::remove_file(std::env::temp_dir().join(format!("FaithfulVI.Setup.{}.exe", common::VERSION)));
     let vodka = PathBuf::from(common::Settings::load().vodka_launcher);
     let got = show(move |win| {
         let start = std::time::Instant::now();
@@ -107,9 +110,11 @@ fn show<T: Send + 'static>(job: impl FnOnce(&Win) -> T + Send + 'static) -> Opti
     let c = cancel.clone();
     ui.window().on_close_requested(move || { c.store(true, Ordering::Relaxed); let _ = slint::quit_event_loop(); slint::CloseRequestResponse::HideWindow });
     let win = Win { w: ui.as_weak(), cancel: cancel.clone() };
+    let c = cancel.clone();
     let worker = std::thread::spawn(move || {
         let r = job(&win);
-        let _ = slint::invoke_from_event_loop(|| { let _ = slint::quit_event_loop(); });
+        // Closed by the user: that loop has already ended, and this would end main's next one instead
+        let _ = slint::invoke_from_event_loop(move || if !c.load(Ordering::Relaxed) { let _ = slint::quit_event_loop(); });
         r
     });
     show_centered(&ui);

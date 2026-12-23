@@ -85,8 +85,8 @@ fn do_uninstall(wipe_game: bool) -> R<()> {
         for (name, _) in FILES { remove(&game_dir.join(name))?; }
         for name in LEGACY { remove(&game_dir.join(name))?; }
         let _ = std::fs::remove_dir(game_dir.join("mods"));  // only if empty
-        // only a folder that still holds the game, so a stale registry path can't wipe something else
-        if wipe_game && game_dir.join(GAME_EXE).exists() { std::fs::remove_dir_all(&game_dir)?; }
+        // only a folder that still holds the game, so a stale registry path can't wipe something else; never a whole drive
+        if wipe_game && game_dir.parent().is_some() && game_dir.join(GAME_EXE).exists() { std::fs::remove_dir_all(&game_dir)?; }
     }
     // PlayGTAVI.exe also copies the title mod into VODKA's own mods folder (VODKA 0.7.0+)
     if let Some(dir) = common::vodka_mods_dir() {
@@ -98,13 +98,16 @@ fn do_uninstall(wipe_game: bool) -> R<()> {
     let _ = std::fs::remove_dir_all(common::settings_dir());
     let _ = std::fs::remove_dir_all(common::old_settings_dir());
     let _ = hkcu.delete_subkey_all(UNINSTALL_KEY);
-    // Setup.exe can't delete itself while running: cmd removes it and its folder after we exit
+    Ok(())
+}
+
+/// Setup.exe can't delete itself while running: cmd removes it and its folder once we have exited
+fn remove_uninstaller() {
     use std::os::windows::process::CommandExt;
-    std::process::Command::new("cmd.exe")
+    let _ = std::process::Command::new("cmd.exe")
         .raw_arg(format!("/c timeout /t 2 /nobreak >nul & rd /s /q \"{}\"", uninstaller_dir().display()))
         .creation_flags(0x0800_0000)  // CREATE_NO_WINDOW
-        .spawn()?;
-    Ok(())
+        .spawn();
 }
 
 /// The game folder VODKA is set up with, or our last install's, if it still holds the game
@@ -184,7 +187,8 @@ fn main() {
     ui.set_secondary_text(t("setup.cancel").into());
     ui.on_secondary({ let w = ui.as_weak(); move || { let _ = w.unwrap().hide(); } });
     // anywhere in args: a /code with no lang file stays there
-    if args.iter().any(|a| a == "/uninstall") { uninstall_page(&ui) } else { install_page(&ui) }
+    let removed = std::rc::Rc::new(std::cell::Cell::new(false));
+    if args.iter().any(|a| a == "/uninstall") { uninstall_page(&ui, removed.clone()) } else { install_page(&ui) }
 
     // Mica, once Slint has made the native window
     let _ = ui.show();
@@ -203,6 +207,7 @@ fn main() {
         }
     });
     let _ = slint::run_event_loop();
+    if removed.get() { remove_uninstaller(); }
 }
 
 fn finish(ui: &SetupWindow, heading: &str, icon: &str, msg: &str) {
@@ -218,7 +223,7 @@ fn finish(ui: &SetupWindow, heading: &str, icon: &str, msg: &str) {
     ui.on_primary(move || { let _ = w.unwrap().hide(); });
 }
 
-fn uninstall_page(ui: &SetupWindow) {
+fn uninstall_page(ui: &SetupWindow, removed: std::rc::Rc<std::cell::Cell<bool>>) {
     ui.set_heading(t("uninstall.heading").into());
     ui.set_sub(GAME_NAME.into());
     ui.set_install_page(false);
@@ -231,7 +236,7 @@ fn uninstall_page(ui: &SetupWindow) {
     ui.on_primary(move || {
         let ui = w.unwrap();
         match do_uninstall(ui.get_wipe()) {
-            Ok(()) => finish(&ui, t("uninstall.done_heading"), "\u{E73E}", t("uninstall.done")),
+            Ok(()) => { removed.set(true); finish(&ui, t("uninstall.done_heading"), "\u{E73E}", t("uninstall.done")) }
             Err(e) => ui.set_error(e.to_string().into()),
         }
     });

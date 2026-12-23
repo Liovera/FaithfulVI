@@ -13,40 +13,54 @@ use windows_sys::Win32::Networking::WinHttp::*;
 const LOGO: &[u8] = include_bytes!("../../assets/vi_logo_outline.png");
 const DBK: &[u8] = include_bytes!("../../assets/dbk_logo_outline.svg");
 
-/// Default (ember) theme turns pink, the Fluxer/Ko-fi cards go, and the VI logo, centered, replaces the wordmark.
-/// Selectors are VODKA's own markup (checked on 0.7.6); if VODKA renames them, the launcher just looks like stock VODKA.
+/// Default (ember) theme turns pink, the Fluxer/Ko-fi cards go, and the VI logo, centered, replaces the wordmark and the start-up splash logo.
+/// Selectors are VODKA's own markup (checked on 0.8.1: top bar with .brand and .nav; 0.7.6: side rail with .wordmark and .rail-nav); if VODKA renames them, the launcher just looks like stock VODKA.
 const CSS: &str = ":root[data-theme=\"ember\"]{--accent:#ff1a9c;--accent-fg:#1a0010}\
 .rail-links{display:none!important}\
+.brand>*{display:none!important}\
+.brand::before{content:\"\";width:64px;height:44px;background:var(--fvi-logo) center/contain no-repeat;filter:drop-shadow(0 2px 6px rgba(0,0,0,.5))}\
+.boot-splash-lockup>*{display:none!important}\
+.boot-splash-lockup::before{content:\"\";width:240px;height:160px;background:var(--fvi-logo) center/contain no-repeat}\
+#tab-FVI.nv{white-space:nowrap}\
+:root.fvi-on #section-tabs{display:none!important}\
+:root.fvi-on #canvas .canvas-inner{padding:24px var(--gutter,28px) 30px!important}\
 .wordmark{padding:18px 10px!important}\
 .wordmark>*{display:none!important}\
 .wordmark::before{content:\"\";align-self:stretch;height:64px;background:var(--fvi-logo) center/contain no-repeat;filter:drop-shadow(0 2px 6px rgba(0,0,0,.5))}\
 .fvi-ico{width:16px;height:16px;flex:none;background:var(--fvi-logo) center/contain no-repeat}\
 #fvi-pane{display:none}:root.fvi-on #fvi-pane{display:flex;flex-direction:column;gap:16px}\
-:root.fvi-on .canvas-inner>:not(#fvi-pane){display:none!important}\
-#fvi-pane select{font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:6px;padding:4px 8px}\
-#fvi-pane option{color:#000}";
+:root.fvi-on .canvas-inner>:not(#fvi-pane,.notice,.launch-notices){display:none!important}\
+#fvi-pane .select-wrap{width:110px}#fvi-pane .select-native{background:var(--raise,var(--surface))}";
 
 /// The FVI Settings tab. It has no data-tab, so VODKA's own tab code ignores it; while it's open, VODKA's content is hidden
-/// (not replaced) and any VODKA tab click brings it back. Rows reuse VODKA's .setting-row and .switch markup.
+/// (not replaced) and any VODKA tab click brings it back. Rows reuse VODKA's .setting-row, .switch and .select-native markup.
 const TAB_JS: &str = r#"(()=>{const D=__FVI__;
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
-const tabs=()=>document.querySelectorAll('.rail-nav [role="tab"][data-tab]');
+const tabs=()=>document.querySelectorAll(':is(.rail-nav,.nav) [role="tab"][data-tab]');
+let last;const off=t=>{if(t.getAttribute('aria-selected')==='true')last=t;t.setAttribute('aria-selected','false');t.tabIndex=-1};
+// VODKA's sliding highlight, moved as VODKA does it, to whichever tab is selected (ours too)
+const slide=()=>{const s=document.querySelector('.nav>.slab'),t=s?.parentElement.querySelector('[aria-selected="true"]');if(t){s.style.setProperty('--x',t.offsetLeft+'px');s.style.setProperty('--w',t.offsetWidth+'px')}};
 const row=(k,l,d)=>`<div class="setting-row"><div class="setting-info"><div class="setting-label-row"><label class="setting-label" for="fvi-${k}">${esc(l)}</label></div><p class="setting-desc">${esc(d)}</p></div><div class="setting-control-cell"><span class="switch"><input type="checkbox" role="switch" id="fvi-${k}" data-fvi="${k}"><span class="switch-track" aria-hidden="true"></span></span></div></div>`;
-const show=on=>{const b=document.getElementById('tab-FVI');document.documentElement.classList.toggle('fvi-on',on);
+const show=on=>{const b=document.getElementById('tab-FVI'),was=document.documentElement.classList.contains('fvi-on');document.documentElement.classList.toggle('fvi-on',on);
  if(b){b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1}
- if(on){for(const t of tabs()){t.setAttribute('aria-selected','false');t.tabIndex=-1}window.fviSettings?.('{}')}};
-const pick=(k,l,d)=>`<div class="setting-row"><div class="setting-info"><div class="setting-label-row"><label class="setting-label" for="fvi-${k}">${esc(l)}</label></div><p class="setting-desc">${esc(d)}</p></div><div class="setting-control-cell"><select id="fvi-${k}" data-fvi="${k}"><option>VI</option><option>DBK</option></select></div></div>`;
+ if(on){for(const t of tabs())off(t);window.fviSettings?.('{}')}
+ else if(was&&last){last.setAttribute('aria-selected','true');last.tabIndex=0}
+ slide()};
+const pick=(k,l,d)=>`<div class="setting-row"><div class="setting-info"><div class="setting-label-row"><label class="setting-label" for="fvi-${k}">${esc(l)}</label></div><p class="setting-desc">${esc(d)}</p></div><div class="setting-control-cell"><span class="select-wrap"><select id="fvi-${k}" class="select-native" data-fvi="${k}"><option>VI</option><option>DBK</option></select><span class="select-chevron" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m4 6 4 4 4-4"/></svg></span></span></div></div>`;
 const val=i=>i.type==='checkbox'?i.checked:i.value==='DBK';
 window.fviShow=s=>{document.documentElement.classList.toggle('fvi-dbk',!!s.dbk);for(const i of document.querySelectorAll('[data-fvi]'))if(i.type==='checkbox')i.checked=!!s[i.dataset.fvi];else i.value=s[i.dataset.fvi]?'DBK':'VI'};
-const ensure=()=>{const nav=document.querySelector('.rail-nav'),c=document.querySelector('.canvas-inner');
- if(document.documentElement?.classList.contains('fvi-on'))for(const t of tabs())if(t.getAttribute('aria-selected')==='true')t.setAttribute('aria-selected','false');
- if(nav&&!document.getElementById('tab-FVI')){const b=document.createElement('button');b.type='button';b.className='nav-item';b.id='tab-FVI';b.title=D.tab;
+const ensure=()=>{let made;const nav=document.querySelector('.rail-nav,.top .nav'),c=document.querySelector('.canvas-inner');
+ if(document.documentElement?.classList.contains('fvi-on'))for(const t of tabs())if(t.getAttribute('aria-selected')==='true'){off(t);slide()}
+ if(nav&&!document.getElementById('tab-FVI')){const b=document.createElement('button');b.type='button';b.className=nav.matches('.nav')?'nv':'nav-item';b.id='tab-FVI';b.title=D.tab;
   b.setAttribute('role','tab');b.setAttribute('aria-controls','fvi-pane');b.setAttribute('aria-selected','false');b.tabIndex=-1;
-  b.innerHTML=`<span class="fvi-ico" aria-hidden="true"></span><span class="nav-label">${esc(D.tab)}</span>`;b.onclick=()=>show(true);nav.appendChild(b)}
+  b.innerHTML=b.className==='nv'?esc(D.tab):`<span class="fvi-ico" aria-hidden="true"></span><span class="nav-label">${esc(D.tab)}</span>`;b.onclick=()=>show(true);nav.appendChild(b);made=1;window.dispatchEvent(new Event('resize'))}
  if(c&&!document.getElementById('fvi-pane')){const p=document.createElement('div');p.id='fvi-pane';p.setAttribute('role','tabpanel');p.setAttribute('aria-labelledby','tab-FVI');
   p.innerHTML=`<header class="page-head"><h1 class="page-title">${esc(D.tab)}</h1></header><section class="card">${row('discord',D.discord,D.discord2)}${row('tray',D.tray,D.tray2)}${pick('dbk',D.logo,D.logo2)}</section><p class="setting-desc">FaithfulVI ${esc(D.version)}</p>`;
-  p.addEventListener('change',()=>{const s={};for(const i of p.querySelectorAll('[data-fvi]'))s[i.dataset.fvi]=val(i);document.documentElement.classList.toggle('fvi-dbk',s.dbk);window.fviSettings?.(JSON.stringify(s))});c.appendChild(p)}};
-document.addEventListener('click',e=>{if(e.target.closest?.('[data-tab],[data-jump-settings],[data-settings-tab]'))show(false)},true);
+  p.addEventListener('change',()=>{const s={};for(const i of p.querySelectorAll('[data-fvi]'))s[i.dataset.fvi]=val(i);document.documentElement.classList.toggle('fvi-dbk',s.dbk);window.fviSettings?.(JSON.stringify(s))});c.appendChild(p);made=1}
+ if(made&&document.documentElement.classList.contains('fvi-on'))show(true)};
+document.addEventListener('click',e=>{if(e.target.closest?.('[data-tab],[data-jump-settings],[data-settings-tab],[data-action="rail-status"],[data-action^="notice-open"],[data-action="view-crash"]'))show(false)},true);
+// VODKA's shortcuts that switch tab or find a setting reach its code without a click
+document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&/^[1-4kf]$/i.test(e.key)&&document.documentElement.classList.contains('fvi-on'))show(false)},true);
 new MutationObserver(ensure).observe(document,{childList:true,subtree:true,attributes:true,attributeFilter:['aria-selected']});ensure();window.fviSettings?.('{}')})()"#;
 
 /// Opens the DevTools port on the launcher's WebView2 and returns it. Keeps Tauri's own default flags, which this variable replaces.
@@ -56,27 +70,29 @@ pub fn prepare(cmd: &mut Command) -> Option<u16> {
     Some(port)
 }
 
-/// Waits (in the background) for the launcher's page and puts the logo in; with `play`, then presses its Play button,
+/// Waits (in the background) for the launcher's page and puts the logo in; with `play` (until when to try), then presses its Play button,
 /// so the game starts with exactly the settings picked in VODKA. FVI Settings tab changes go to `on_change(discord, tray, dbk)`.
-pub fn spawn(port: u16, play: bool, on_change: impl Fn(bool, bool, bool) + Send + 'static) {
+pub fn spawn(port: u16, play: Option<Instant>, on_change: impl Fn(bool, bool, bool) + Send + 'static) {
     std::thread::spawn(move || { let _ = apply(port, play, &on_change); });
 }
 
-/// Clicks VODKA's Play (#topbar-launch, checked on 0.7.6) once the page has it enabled; true if clicked within 20 s
-const PLAY: &str = "new Promise(r=>{const t0=Date.now();const f=()=>{const b=document.getElementById('topbar-launch');\
-if(b&&!b.disabled){b.click();r(true)}else if(Date.now()-t0>20000)r(false);else setTimeout(f,200)};f()})";
+/// Clicks VODKA's Play (#topbar-launch, checked on 0.8.1) once the page has it enabled; true if clicked within __WAIT__ ms.
+/// While a game or shader job runs, the same button (.is-running) stops it: never click that.
+/// On a retry (__RETRY__), Prepare & play being off means VODKA is installing runtimes for the first click: pressing again would cut that short.
+const PLAY: &str = "new Promise(r=>{const t0=Date.now();if(__RETRY__&&document.getElementById('prepare-play')?.disabled)return r(false);const f=()=>{const b=document.getElementById('topbar-launch');\
+if(b&&!b.disabled&&!b.classList.contains('is-running')){b.click();r(true)}else if(Date.now()-t0>__WAIT__)r(false);else setTimeout(f,200)};f()})";
 
-/// Presses Play until the game runs (3 tries). The launcher runs vodka.exe for its own checks as it opens, and
+/// Presses Play until the game runs (3 tries, until `deadline`: then main.rs shows the launcher and it's the user's turn). The launcher runs vodka.exe for its own checks as it opens, and
 /// refuses Play ("already in use") while one runs: so each try first waits for 2 s without any vodka.exe.
-fn play(ws: &WebSocket) -> Option<()> {
-    for id in 10..13 {
-        let deadline = Instant::now() + Duration::from_secs(30);
+fn play(ws: &WebSocket, deadline: Instant) -> Option<()> {
+    for id in 1..4 {
         let mut quiet = Instant::now();
-        while quiet.elapsed() < Duration::from_secs(2) && Instant::now() < deadline {
+        while quiet.elapsed() < Duration::from_secs(2) {
+            if Instant::now() > deadline { return None; }
             if !crate::procs::find("vodka.exe").is_empty() { quiet = Instant::now(); }
             std::thread::sleep(Duration::from_millis(200));
         }
-        let r = ws.call(id, "Runtime.evaluate", json!({ "expression": PLAY, "awaitPromise": true, "returnByValue": true }))?;
+        let r = ws.call(id, "Runtime.evaluate", json!({ "expression": PLAY.replace("__RETRY__", if id > 1 { "true" } else { "false" }).replace("__WAIT__", &deadline.saturating_duration_since(Instant::now()).as_millis().min(20_000).to_string()), "awaitPromise": true, "returnByValue": true }))?;
         if r["result"]["result"]["value"] != true { return None; }
         let started = Instant::now();
         while started.elapsed() < Duration::from_secs(10) {
@@ -87,14 +103,16 @@ fn play(ws: &WebSocket) -> Option<()> {
     None
 }
 
-/// The script that adds our style once the page has a <head>; the root's fvi-dbk class picks the DBK logo
+/// The script that adds our style once the page has a <head> (in time for the splash), and again after VODKA's own, so ours wins; the root's fvi-dbk class picks the DBK logo
 fn script() -> String {
     format!(
         "(()=>{{const add=()=>{{if(document.getElementById('faithfulvi-skin'))return;\
 const u=URL.createObjectURL(new Blob([new Uint8Array({bytes})],{{type:'image/png'}})),k=URL.createObjectURL(new Blob([{dbk}],{{type:'image/svg+xml'}}));\
-const s=document.createElement('style');s.id='faithfulvi-skin';s.textContent=`:root{{--fvi-logo:url(${{u}})}}:root.fvi-dbk{{--fvi-logo:url(${{k}})}}`+{css};document.head.appendChild(s)}};\
-document.head?add():document.addEventListener('DOMContentLoaded',add)}})();{tab}",
+const s=document.createElement('style');s.id='faithfulvi-skin';s.textContent=`:root{{--fvi-logo:url(${{u}})}}:root.fvi-dbk{{--fvi-logo:url(${{k}})}}`+{css};document.head.appendChild(s);\
+document.documentElement.classList.toggle('fvi-dbk',{is_dbk});document.addEventListener('DOMContentLoaded',()=>document.head.appendChild(s))}};\
+document.head?add():new MutationObserver((_,o)=>{{if(document.head){{o.disconnect();add()}}}}).observe(document,{{childList:true,subtree:true}})}})();{tab}",
         bytes = serde_json::to_string(LOGO).unwrap(),
+        is_dbk = Settings::load().dbk_logo,
         dbk = serde_json::to_string(std::str::from_utf8(DBK).unwrap()).unwrap(),
         css = serde_json::to_string(CSS).unwrap(),
         tab = TAB_JS.replace("__FVI__", &json!({
@@ -106,7 +124,7 @@ document.head?add():document.addEventListener('DOMContentLoaded',add)}})();{tab}
     )
 }
 
-fn apply(port: u16, play: bool, on_change: &dyn Fn(bool, bool, bool)) -> Option<()> {
+fn apply(port: u16, play: Option<Instant>, on_change: &dyn Fn(bool, bool, bool)) -> Option<()> {
     // The launcher needs a few seconds to open its page; it never opens one if it handed over to a launcher already running
     let deadline = Instant::now() + Duration::from_secs(20);
     let path = loop {
@@ -129,12 +147,18 @@ fn apply(port: u16, play: bool, on_change: &dyn Fn(bool, bool, bool)) -> Option<
     ws.call(5, "Runtime.enable", json!({}))?;
     ws.call(6, "Runtime.addBinding", json!({ "name": "fviSettings" }))?;
     ws.call(3, "Page.addScriptToEvaluateOnNewDocument", json!({ "source": script() }))?;
-    ws.call(4, "Page.reload", json!({}))?;
-    while ws.recv()?["method"] != "Page.loadEventFired" {}
-    if play { let _ = self::play(&ws); }
+    ws.send(&json!({ "id": 4, "method": "Page.reload" }).to_string())?;
+    let mut play = play;
     // Stay attached while the launcher runs, for the FVI Settings tab: "{}" asks for the settings, {discord, tray, dbk} sets them
     loop {
         let m = ws.recv()?;
+        // Play over a connection of its own: it waits for replies, and would miss the tab's messages on this one
+        if m["method"] == "Page.loadEventFired" {
+            if let Some(deadline) = play.take() {
+                let path = path.clone();
+                std::thread::spawn(move || WebSocket::open(port, &path).and_then(|ws| self::play(&ws, deadline)));
+            }
+        }
         if m["method"] != "Runtime.bindingCalled" || m["params"]["name"] != "fviSettings" { continue; }
         let Ok(v) = serde_json::from_str::<Value>(m["params"]["payload"].as_str().unwrap_or("")) else { continue };
         if let (Some(d), Some(tr), Some(k)) = (v["discord"].as_bool(), v["tray"].as_bool(), v["dbk"].as_bool()) {
@@ -149,11 +173,11 @@ fn apply(port: u16, play: bool, on_change: &dyn Fn(bool, bool, bool)) -> Option<
 
 /// "/devtools/page/<id>" of the launcher's page, from the DevTools port's /json list
 fn page_path(port: u16) -> Option<String> {
-    let [req, _conn, _session] = request(port, "/json", false)?;
+    let handles = request(port, "/json", false)?;
     let (mut body, mut buf) = (Vec::new(), vec![0u8; 16 * 1024]);
     loop {
         let mut n = 0u32;
-        if unsafe { WinHttpReadData(req.0, buf.as_mut_ptr() as _, buf.len() as u32, &mut n) } == 0 { return None; }
+        if unsafe { WinHttpReadData(handles[0].0, buf.as_mut_ptr() as _, buf.len() as u32, &mut n) } == 0 { return None; }
         if n == 0 { break; }
         body.extend_from_slice(&buf[..n as usize]);
     }
@@ -238,6 +262,6 @@ mod tests {
         let path = super::page_path(port).expect("page list");
         let ws = super::WebSocket::open(port, &path).expect("websocket");
         assert!(ws.call(1, "Runtime.evaluate", serde_json::json!({ "expression": "1+1" })).is_some(), "call");
-        assert!(super::apply(port, false, &|d, t, k| println!("discord {d} tray {t} dbk {k}")).is_some(), "apply");
+        super::apply(port, None, &|d, t, k| println!("discord {d} tray {t} dbk {k}"));  // returns when the launcher closes
     }
 }

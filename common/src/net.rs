@@ -88,7 +88,7 @@ pub fn unzip(zip: &Path, dir: &Path) -> bool {
     let q = |p: &Path| p.to_string_lossy().replace('\'', "''");  // inside a PowerShell '...' string
     let (tar, zip, dir) = (q(&tar), q(zip), q(dir));
     let ps = format!(
-        "$p = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c if not exist \"{dir}\" mkdir \"{dir}\" && \"{tar}\" -xf \"{zip}\" -C \"{dir}\"' -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode"
+        "$ErrorActionPreference = 'Stop'; $p = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c (if not exist \"{dir}\" mkdir \"{dir}\") && \"{tar}\" -xf \"{zip}\" -C \"{dir}\"' -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode"
     );
     run(Command::new("powershell").args(["-NoProfile", "-NonInteractive", "-Command", &ps]))
 }

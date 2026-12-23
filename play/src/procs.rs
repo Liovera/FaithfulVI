@@ -87,11 +87,12 @@ pub fn find_window(pid: u32, class: &str) -> HWND {
 pub fn stop_gracefully(targets: Vec<(u32, HWND)>) {
     let targets: Vec<(u32, isize)> = targets.into_iter().map(|(p, h)| (p, h as isize)).collect();
     std::thread::spawn(move || {
+        // Open them all first: an open handle keeps Windows from giving the pid to another process while we wait
+        let open: Vec<HANDLE> = targets.iter().map(|&(pid, _)| unsafe { OpenProcess(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, FALSE, pid) }).collect();
         for &(_, h) in &targets {
             if h != 0 { unsafe { PostMessageW(h as HWND, WM_CLOSE, 0, 0) }; }
         }
-        for &(pid, _) in &targets {
-            let h = unsafe { OpenProcess(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, FALSE, pid) };
+        for h in open {
             if h.is_null() { continue; }
             unsafe {
                 if WaitForSingleObject(h, 8000) != WAIT_OBJECT_0 { TerminateProcess(h, 1); }

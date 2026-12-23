@@ -24,7 +24,9 @@ FaithfulVI makes the game feel like a proper PC game: it opens VODKA for you, gi
 > **FaithfulVI is not a compatibility project.** It does not run, emulate, translate or patch the game, and it doesn't change the game's executable. Running the game on PC is entirely VODKA's job; FaithfulVI only adds a launcher shortcut, the window title and logo, Discord presence and a tray icon around it.
 
 > [!WARNING]
-> **FaithfulVI currently supports VODKA only.** It needs the VODKA launcher (0.7.0 or newer recommended) and does nothing on its own. Other runners aren't supported at the moment.
+> **FaithfulVI currently supports VODKA only.** It needs the VODKA launcher (0.7.0 or newer recommended) and does nothing on its own. Other runners aren't supported at the moment. The launcher styling was last checked on VODKA 0.8.1.
+>
+> VODKA's GitHub repository has been unavailable since December 22, 2026 (DMCA notice), so FaithfulVI currently can't download or update VODKA. An installed VODKA keeps working with it.
 
 > [!NOTE]
 > FaithfulVI is a fan-made tool. It is not affiliated with or endorsed by Rockstar Games, Take-Two Interactive, Microsoft or the VODKA project. You need your own copy of the game, already set up in VODKA.
@@ -46,7 +48,7 @@ FaithfulVI makes the game feel like a proper PC game: it opens VODKA for you, gi
   - **Right click:** show or hide VODKA, stop the game, exit the game and VODKA, settings.
 - **Settings flyout.** Discord activity on or off, and hide VODKA while playing. Changes apply instantly.
 - **FVI Settings tab.** The same settings, as a tab in VODKA's launcher, plus the outline logo: VI (default) or DBK. The logo choice also changes the launcher and updater window icons. Its toggles reach PlayGTAVI over the same local DevTools port.
-- **Automatic updates for FaithfulVI and VODKA.** When you start the game, FaithfulVI shows *Connecting to FaithfulVI Services* and checks two places: [VODKA's releases](https://github.com/skuza-oss/vodka/releases) and this repository's. A newer VODKA is downloaded and unpacked over your VODKA folder; if that folder is in Program Files, Windows asks for admin permission. A newer FaithfulVI installs itself, restarts and checks VODKA once more. The window's ✕ skips updating for that start.
+- **Automatic updates for FaithfulVI, and for VODKA while its releases are available.** When you start the game, FaithfulVI shows *Connecting to FaithfulVI Services* and checks two places: [VODKA's releases](https://github.com/skuza-oss/vodka/releases) and this repository's. A newer VODKA is downloaded and unpacked over your VODKA folder; if that folder is in Program Files, Windows asks for admin permission. A newer FaithfulVI installs itself, restarts and checks VODKA once more. The window's ✕ skips updating for that start.
 - **English and Turkish**, following your Windows display language. All text lives in [`lang`](lang): to add a language, copy `en.lang` to `<code>.lang`, translate it and rebuild.
 - **Clean install and uninstall.** It installs per user with no admin rights, and removes itself completely from *Apps & features* (listed as *Grand Theft Auto VI*).
 
@@ -54,14 +56,14 @@ FaithfulVI makes the game feel like a proper PC game: it opens VODKA for you, gi
 
 1. Set up the game in VODKA first, and make sure it starts from VODKA.
 2. Download **FaithfulVI Setup** from [Releases](../../releases/latest).
-3. Run it. It finds your game folder and VODKA launcher from VODKA's settings, or you can browse for them. No VODKA on this PC? Setup downloads its latest release into `C:\Program Files\vodka-win64` (Windows asks for admin permission).
+3. Run it. It finds your game folder and VODKA launcher from VODKA's settings, or you can browse for them. Setup can also download VODKA into `C:\Program Files\vodka-win64`, but that doesn't work while VODKA's repository is unavailable.
 4. Play from the **Grand Theft Auto VI** shortcut.
 
 **Requirements:** Windows 10 1803 or newer (Windows 11 for the Mica effect), and VODKA.
 
 ## Uninstall
 
-In *Settings → Apps → Installed apps*, select **Grand Theft Auto VI** and choose **Uninstall**. This removes FaithfulVI's files, shortcuts, settings and the title mod. VODKA and the game stay as they are.
+In *Settings → Apps → Installed apps*, select **Grand Theft Auto VI** and choose **Uninstall**. This removes FaithfulVI's files, shortcuts, settings and the title mod. VODKA and the game stay as they are, unless you tick *Uninstall game files*, which deletes the whole game folder.
 
 ## How it works
 

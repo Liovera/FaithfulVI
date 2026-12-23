@@ -112,7 +112,10 @@ impl Settings {
     pub fn save(&self) -> std::io::Result<()> {
         std::fs::create_dir_all(settings_dir())?;
         let v = json!({ "discord": self.discord, "trayLauncher": self.tray_launcher, "vodkaLauncher": self.vodka_launcher, "played": self.played, "logo": if self.dbk_logo { "DBK" } else { "VI" } });
-        std::fs::write(settings_file(), serde_json::to_string_pretty(&v).unwrap())
+        // Whole or not at all: a half-written file would load as defaults
+        let tmp = settings_dir().join("settings.json.tmp");
+        std::fs::write(&tmp, serde_json::to_string_pretty(&v).unwrap())?;
+        std::fs::rename(tmp, settings_file())
     }
 }
 

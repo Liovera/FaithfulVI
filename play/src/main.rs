@@ -68,11 +68,32 @@ fn main() {
         common::message(t("play.already_running"), 0x40);
         return;
     }
+    // Another PlayGTAVI is already looking after the launcher: bring that forward. The mutex lasts as long as we do.
+    // No launcher window: the other one may be about to quit, so give it a moment.
+    let start = Instant::now();
+    loop {
+        unsafe {
+            let mutex = windows_sys::Win32::System::Threading::CreateMutexW(std::ptr::null(), 0, wide("FaithfulVI.PlayGTAVI").as_ptr());
+            if GetLastError() != ERROR_ALREADY_EXISTS { break; }
+            let h = FindWindowW(wide("Tauri Window").as_ptr(), wide(LAUNCHER_TITLE).as_ptr());
+            if !h.is_null() {
+                if IsWindowVisible(h) != 0 { if IsIconic(h) != 0 { ShowWindowAsync(h, SW_RESTORE); } SetForegroundWindow(h); }
+                return;
+            }
+            CloseHandle(mutex);
+        }
+        if start.elapsed() > Duration::from_secs(3) { return; }
+        std::thread::sleep(Duration::from_millis(200));
+    }
     // A newer release? Its setup replaces this exe, so quit for it
     // /updated: the setup just restarted us after an update; check again, but not for our own (no loop if a release reports an old version)
     let settings = Settings::load();
-    // Once the game has been started through us (with the settings picked in VODKA), we start it ourselves: no launcher
-    let auto_play = settings.played;
+    let vodka = PathBuf::from(&settings.vodka_launcher);
+    // VODKA may restart itself (update) or hand over to an already open launcher: any copy still running counts
+    let launcher_exe = vodka.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    // Once the game has been started through us (with the settings picked in VODKA), we start it ourselves: no launcher.
+    // Not with a launcher already open: ours hands over to that one, whose Play we can't press.
+    let auto_play = settings.played && procs::find(&launcher_exe).is_empty();
     let updated = std::env::args().any(|a| a.eq_ignore_ascii_case("/updated"));
     if update::offer(Duration::from_millis(if auto_play { 5000 } else { 2500 }), !updated) { return; }
     // From Play until the game's window is up (auto play: from now on). Closing it by hand keeps it closed for that start.
@@ -81,7 +102,6 @@ fn main() {
     setup_splash(&splash, &splash_closed);
     if auto_play { update::show_centered(&splash); }
     place_title_mod();
-    let vodka = PathBuf::from(&settings.vodka_launcher);
     let mut cmd = std::process::Command::new(&vodka);
     cmd.current_dir(vodka.parent().unwrap_or(Path::new(".")));
     let skin_port = skin::prepare(&mut cmd);
@@ -95,8 +115,6 @@ fn main() {
     // Auto play: the launcher runs unseen. Hide its window the moment Windows shows it (no flash), until the game is up.
     let mut hider = if auto_play { hide_launcher_windows(launcher.id()) } else { 0 };
     let launcher = Rc::new(RefCell::new(launcher));
-    // VODKA may restart itself (update) or hand over to an already open launcher: any copy still running counts
-    let launcher_exe = vodka.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
 
     let shared = Arc::new(Mutex::new(Shared { game: None, discord: settings.discord }));
     discord::spawn(shared.clone());
@@ -105,10 +123,11 @@ fn main() {
     let playing: Rc<RefCell<Option<Playing>>> = Rc::default();
     let settings_rc = Rc::new(RefCell::new(settings.clone()));
     setup_flyout(&flyout, &settings_rc, &shared, &playing);
+    let play_until = auto_play.then(|| Instant::now() + Duration::from_secs(60));
     // The launcher's FVI Settings tab changes settings just as the flyout's toggles do
     if let Some(port) = skin_port {
         let fw = flyout.as_weak();
-        skin::spawn(port, auto_play, move |discord, tray, dbk| {
+        skin::spawn(port, play_until, move |discord, tray, dbk| {
             let _ = fw.upgrade_in_event_loop(move |f| { f.set_discord(discord); f.set_tray(tray); f.set_dbk(dbk); f.invoke_changed(); });
         });
     }
@@ -118,7 +137,7 @@ fn main() {
     let fw = flyout.as_weak();
     let st = settings_rc.clone();
     // Auto play: keep the launcher hidden while it presses Play; if no game comes up by then, show it (VODKA may need the user)
-    let mut auto_until = auto_play.then(|| Instant::now() + Duration::from_secs(60));
+    let mut auto_until = play_until;
     let sw = splash.as_weak();
     // Auto play: VODKA runs as a tray app, so the tray icon comes with it (Show launcher, Settings) until the game's menu replaces it
     let mut early_tray = auto_play.then(pre_game_tray);
@@ -139,6 +158,7 @@ fn main() {
                     // the user wants the launcher: stop hiding it
                     if hider != 0 { unsafe { PostThreadMessageW(hider, WM_QUIT, 0, 0); } hider = 0; }
                     auto_until = None;
+                    if let Some(s) = sw.upgrade() { let _ = s.hide(); }
                     let h = launcher_window();
                     if !h.is_null() { unsafe { ShowWindow(h, SW_RESTORE); SetForegroundWindow(h); } }
                 } else if e.id == ids[1] {
@@ -375,13 +395,14 @@ fn setup_flyout(f: &Flyout, settings: &Rc<RefCell<Settings>>, shared: &Arc<Mutex
         let f = w.unwrap();
         let mut s = st.borrow_mut();
         s.discord = f.get_discord();
+        let untray = s.tray_launcher && !f.get_tray();
         s.tray_launcher = f.get_tray();
         let relogo = s.dbk_logo != f.get_dbk();
         s.dbk_logo = f.get_dbk();
         let _ = s.save();
         if relogo { unsafe { let h = FindWindowW(wide("Tauri Window").as_ptr(), wide(LAUNCHER_TITLE).as_ptr()); if !h.is_null() { outline_icon(h); } } }
         sh.lock().unwrap().discord = s.discord;
-        if !s.tray_launcher {
+        if untray {
             // try_: the tray timer holds it mutably while a confirm box runs its own message loop
             if let Ok(p) = pl.try_borrow() { if let Some(p) = p.as_ref() { show_launcher(p); } }
         }
